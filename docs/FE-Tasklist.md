@@ -1,0 +1,199 @@
+# Frontend Tasklist (Flutter) — Karitas Home Care
+
+**Proyek:** Aplikasi Layanan Kesehatan Rumah RS Karitas Weetabula  
+**Tech Stack:** Flutter (Android & iOS) — *Multi-Role Single App*  
+**Panduan Penggunaan:** Ubah `- [ ]` menjadi `- [x]` setiap kali item pekerjaan selesai diimplementasikan dan sudah diuji tampilannya.
+
+---
+
+## Pembagian Tugas & PIC Frontend
+
+| PIC | Fokus Utama | Fase yang Dikerjakan |
+| :--- | :--- | :--- |
+| **Fida** | UI/UX Sisi **Pasien & Keluarga**, Design System, Katalog 4 Pilar, Booking & Lokasi, Emergency 24 Jam | **Fase 1** *(bersama Zalfa)*, **Fase 2**, **Fase 3**, **Fase 4**, **Fase 8** *(integrasi sisi Pasien)* |
+| **Zalfa** | UI/UX Sisi **Internal RS** (Perawat, Fisioterapis, Analis Lab, Farmasi, Kurir, Admin), Shift, Tindakan Medis, Dashboard Admin | **Fase 1** *(bersama Fida)*, **Fase 5**, **Fase 6**, **Fase 7**, **Fase 8** *(integrasi sisi Petugas & Admin)* |
+
+---
+
+## Ringkasan Progres per Fase
+
+| Fase | Judul Fase | PIC | Status |
+| :--- | :--- | :--- | :--- |
+| Fase 1 | Setup Project, Design System & Autentikasi | **Fida & Zalfa** | Belum Dimulai |
+| Fase 2 | Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar | **Fida** | Belum Dimulai |
+| Fase 3 | Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien) | **Fida** | Belum Dimulai |
+| Fase 4 | Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien | **Fida** | Belum Dimulai |
+| Fase 5 | Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab) | **Zalfa** | Belum Dimulai |
+| Fase 6 | Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir) | **Zalfa** | Belum Dimulai |
+| Fase 7 | Dashboard Admin Home Care & Export Laporan SIMRS | **Zalfa** | Belum Dimulai |
+| Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Belum Dimulai |
+
+---
+
+## Fase 1: Setup Project, Design System & Autentikasi
+> **PIC:** **Fida** (Design System, Komponen Reusable, UI Auth Pasien) & **Zalfa** (Role-Based Routing Internal RS & Shell Navigasi Staff/Admin)
+
+### 1.1. Inisialisasi Project & Arsitektur Flutter *(Fida & Zalfa)*
+- [ ] Inisialisasi project Flutter (`karitascare`) dan struktur folder (*clean/feature-first architecture*: `core/`, `features/`, `shared/`).
+- [ ] Setup package utama (`firebase_core`, `firebase_auth`, `cloud_firestore`, `firebase_storage`, `firebase_messaging`, state management, routing, `geolocator`/maps, `url_launcher`, `image_picker`, `file_picker`).
+- [ ] Konfigurasi `flavors` / environment dan aset awal (logo RS Karitas Weetabula, ikon 4 pilar layanan).
+
+### 1.2. Design System & Komponen UI Reusable *(Fida)*
+- [ ] Definisi palet warna resmi identitas visual RS Karitas Weetabula (`AppColors`: primary, secondary, semantic success/warning/error/emergency).
+- [ ] Definisi tipografi (`AppTextStyles`) dan spacing/radius constants (`AppSpacing`).
+- [ ] Komponen tombol reusable (`PrimaryButton`, `SecondaryButton`, `EmergencyButton` dengan aksen mencolok).
+- [ ] Komponen input form reusable (`CustomTextField`, `PhoneInputField`, `DateTimePickerField`, `ImageUploadBox`).
+- [ ] Komponen kartu reusable (`ServiceCategoryCard`, `ServicePackageCard`, `PromoBannerCard`, `StatusBadge`, `EmptyStateWidget`, `LoadingSkeleton`).
+
+### 1.3. Autentikasi & Multi-Role Routing *(Fida & Zalfa)*
+- [ ] Splash Screen dengan pengecekan sesi login & auto-redirect berdasarkan `role` (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) *(Fida & Zalfa)*.
+- [ ] Layar Login (Email/Password & Nomor HP OTP) *(Fida)*.
+- [ ] Layar Registrasi Akun Pasien (Nama lengkap, No. HP/WA, Email, Password, opsional `no_rm_rs`) *(Fida)*.
+- [ ] Layar Lupa Password / Verifikasi OTP *(Fida)*.
+- [ ] Router & Shell Bottom Navigation Bar khusus masing-masing role internal RS (Petugas Lapangan, Farmasi, Kurir, Admin) *(Zalfa)*.
+
+---
+
+## Fase 2: Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar
+> **PIC:** **Fida**
+
+### 2.1. Layar Beranda Pasien (*Home Screen*)
+- [ ] Header sapaan pasien, pilihan alamat aktif saat ini, dan ikon notifikasi.
+- [ ] **Tombol Darurat Emergency 24 Jam** yang mencolok di halaman utama:
+  - [ ] Modal/Bottom Sheet pilihan aksi cepat: **Telepon Langsung (`0821-9982-6890`)** via `tel:` dan **Chat WhatsApp Darurat** via `wa.me/` tanpa melewati alur booking.
+  - [ ] Informasi nomor layanan/info RS (`0821-3271-4351`).
+- [ ] Section **4 Pilar Layanan Home Care** (Home Care Keperawatan, Home Fisioterapi, Home Farmasi, Home Lab).
+- [ ] Carousel / Banner **Promo & Diskon Aktif** (contoh: *Promo Bulan Maret - Diskon 5%*).
+- [ ] Widget ringkasan **Pesanan Berjalan** (*Active Booking Card*) di beranda untuk akses cepat status kunjungan.
+
+### 2.2. Katalog Layanan & Detail Paket
+- [ ] Layar daftar paket **Home Care Keperawatan** (Perawatan Luka, Pasang/Lepas NGT & Kateter, Injeksi IM/IV, Cairan Infus & Vitamin, Pendampingan Ibu Pasca Melahirkan, Perawatan Bayi Baru Lahir, Perawatan Jenazah) lengkap dengan badge wajib/tidaknya resep.
+- [ ] Layar daftar paket **Home Fisioterapi** (Rehabilitasi Pasca Stroke, Fisioterapi Pasca Operasi, Cedera Otot & Sendi, Fisioterapi Lansia, Fisioterapi Anak) dengan keterangan wajib surat rujukan/pengantar.
+- [ ] Layar pilihan jenis **Home Farmasi** (Pembelian Obat & Alkes OTC, Pengiriman Obat Pasien PRB & Kronis, Pengiriman Obat Pasien Umum/Asuransi/Perusahaan).
+- [ ] Layar layanan **Home Lab** (Pengambilan Sampel di Rumah/Lokasi Pasien) dengan keterangan wajib formulir permintaan lab/pengantar dokter.
+- [ ] Layar Detail Paket Layanan (deskripsi cakupan tindakan, tarif dasar, persyaratan dokumen medis, dan tombol **Pesan Sekarang**).
+
+---
+
+## Fase 3: Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien)
+> **PIC:** **Fida**
+
+### 3.1. Pemilihan Titik Lokasi & Validasi Radius
+- [ ] Layar daftar alamat tersimpan milik pasien & form tambah/edit alamat baru.
+- [ ] Integrasi **Pin Peta / GPS Picker** untuk menentukan koordinat (`latitude`, `longitude`) rumah pasien.
+- [ ] Tampilan indikator jarak dari RS Karitas Weetabula (Jl. Bulgur No. 1, Kec. Kota Tambolaka) dan pesan peringatan jika lokasi berada di luar radius jangkauan layanan.
+
+### 3.2. Formulir Booking & Unggah Dokumen Medis
+- [ ] Form pemesanan Kunjungan (Keperawatan, Fisioterapi, Home Lab): pilih tanggal & jam kunjungan, input keluhan/catatan pasien.
+- [ ] Komponen unggah foto **Resep Dokter / Surat Pengantar / Form Lab** (kamera & galeri) dengan preview dan status wajib sesuai aturan paket.
+- [ ] Form pemesanan **Home Farmasi**: pilih kategori pasien (OTC / PRB & Kronis / Umum-Asuransi-Perusahaan), unggah foto resep (untuk non-OTC) atau input daftar kebutuhan obat/alkes OTC, serta tampilan estimasi ongkir otomatis (`ceil(jarak) × tarif_per_km`).
+
+### 3.3. Promo, Ringkasan Checkout & Pembayaran
+- [ ] Halaman/Bottom Sheet daftar **Voucher Promo Aktif** dengan validasi syarat minimal transaksi, kategori berlaku, dan tombol klaim/pakai voucher.
+- [ ] Layar Ringkasan Checkout (rincian harga layanan/obat, ongkos kirim farmasi, potongan diskon promo, dan `grand_total`).
+- [ ] Layar khusus status menunggu input harga obat dari Petugas Farmasi (untuk alur Home Farmasi sebelum pembayaran).
+- [ ] Pilihan metode pembayaran:
+  - [ ] **Tunai di Tempat (COD)** dengan instruksi pembayaran ke petugas/kurir saat tiba.
+  - [ ] **QRIS** dengan tampilan gambar/kode QRIS RS Karitas Weetabula, nominal tagihan, dan form unggah bukti bayar QRIS (jika verifikasi manual).
+
+---
+
+## Fase 4: Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien
+> **PIC:** **Fida**
+
+### 4.1. Riwayat & Pelacakan Status Real-Time
+- [ ] Layar Daftar Pesanan Pasien (Tab *Aktif* dan Tab *Riwayat Selesai/Dibatalkan*).
+- [ ] Layar Detail Pesanan dengan **Timeline Status Real-Time** (`pending_verification` → `waiting_payment` → `searching_staff` → `assigned` → `on_the_way` → `in_progress` → `completed`).
+- [ ] Kartu informasi Petugas / Pengantar Obat RS yang ditugaskan (nama, peran, status ketersediaan/perjalanan).
+
+### 4.2. Rekam Tindakan Medis & Hasil Lab
+- [ ] Layar Daftar Rekam Medis & Hasil Lab milik pasien.
+- [ ] Layar Detail Catatan Asuhan Keperawatan / Evaluasi Fisioterapi (tanda-tanda vital: tekanan darah, nadi, suhu, pernapasan, SpO2, serta catatan klinis).
+- [ ] Viewer & tombol **Unduh File Hasil Lab** (PDF / Gambar) dan dokumentasi medis.
+
+### 4.3. Profil & Notifikasi Pasien
+- [ ] Layar Profil Pasien (edit nama, No. HP, tanggal lahir, jenis kelamin, opsional `no_rm_rs`, dan kelola alamat tersimpan).
+- [ ] Layar Pusat Notifikasi (riwayat push notification status pesanan, penugasan petugas, dan terbitnya hasil lab).
+
+---
+
+## Fase 5: Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab)
+> **PIC:** **Zalfa**
+
+### 5.1. Beranda Petugas & Manajemen Ketersediaan
+- [ ] Layar Beranda Petugas (`nurse`, `physiotherapist`, `lab_analyst`) dengan ringkasan jumlah tugas hari ini.
+- [ ] **Toggle Status Ketersediaan** (`Available` / `Busy` / `Offline`) yang mudah diakses di header/beranda.
+- [ ] Layar **Jadwal Shift Petugas** (melihat daftar shift aktif mingguan berdasarkan hari & jam kerja).
+
+### 5.2. Daftar Tugas & Detail Kunjungan Lapangan
+- [ ] Layar Daftar Penugasan (Tab *Tugas Aktif* dan Tab *Riwayat Kunjungan*).
+- [ ] Layar Detail Tugas Kunjungan: data pasien (nama, No. RM jika ada, telepon), keluhan, foto resep/surat pengantar, paket tindakan, alamat lengkap + tombol **Buka di Peta/Maps** untuk navigasi.
+- [ ] Kontrol update status perjalanan/kunjungan bertahap:
+  - [ ] Perawat & Fisioterapis: *Menuju Lokasi (`on_the_way`)* → *Tiba / Tindakan Berlangsung (`in_progress`)* → *Selesai (`completed`)*.
+  - [ ] Analis Lab: *Menuju Lokasi* → *Sampel Diambil & Diproses di Lab RS (`in_progress`)* → *Hasil Terbit (`completed`)*.
+- [ ] Modal/Tombol **Konfirmasi Terima Pembayaran Tunai (COD)** jika metode bayar pasien adalah COD.
+
+### 5.3. Form Catatan Tindakan Medis & Unggah Hasil Lab
+- [ ] Form **Catatan Asuhan Keperawatan** (khusus `nurse`): input tanda vital (`blood_pressure`, `heart_rate`, `temperature`, `respiratory_rate`, `spo2`), catatan tindakan, dan unggah foto dokumentasi klinis (misal perawatan luka).
+- [ ] Form **Evaluasi & Progres Fisioterapi** (khusus `physiotherapist`): input tanda vital, catatan evaluasi terapi, dan lampiran pendukung.
+- [ ] Form **Unggah Hasil Lab** (khusus `lab_analyst`): unggah file PDF/gambar hasil pemeriksaan laboratorium ke Storage dan input keterangan hasil lab.
+
+---
+
+## Fase 6: Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir)
+> **PIC:** **Zalfa**
+
+### 6.1. Antarmuka Petugas Farmasi (`pharmacist`)
+- [ ] Layar Beranda & Antrean Pesanan Home Farmasi (Filter: *Perlu Verifikasi*, *Menunggu Pembayaran*, *Siap Dikemas*).
+- [ ] Layar **Verifikasi Resep & Input Rincian Obat**:
+  - [ ] Viewer foto resep dokter / daftar permintaan OTC pasien.
+  - [ ] Form dinamis tambah/edit item obat (`item_name`, `quantity`, `unit`, `unit_price`, auto-hitung `subtotal`).
+  - [ ] Tombol *Konfirmasi Resep & Kirim Tagihan ke Pasien* atau *Tolak Resep* (dengan alasan).
+- [ ] Layar Penyiapan Paket Obat (setelah pembayaran terkonfirmasi) dengan tombol **Paket Siap — Cari Pengantar Obat RS** untuk memicu auto-matching kurir.
+
+### 6.2. Antarmuka Pengantar Obat Internal RS (`courier`)
+- [ ] Layar Beranda Kurir RS dengan toggle status ketersediaan (`Available` / `Busy` / `Offline`) dan jadwal shift.
+- [ ] Layar Daftar Tugas Pengantaran Obat (alamat tujuan, jarak km, rincian item obat, status pembayaran COD/QRIS).
+- [ ] Detail Pengantaran dengan tombol navigasi peta ke alamat pasien, update status (*Dalam Perjalanan* → *Obat Diterima*).
+- [ ] Konfirmasi **Terima Uang Tunai (COD)** saat menyerahkan obat kepada pasien.
+
+---
+
+## Fase 7: Dashboard Admin Home Care & Export Laporan SIMRS
+> **PIC:** **Zalfa**
+
+### 7.1. Ringkasan Operasional & Monitoring Pesanan
+- [ ] Layar Dashboard Admin: statistik harian/bulanan (total pesanan per 4 pilar layanan, pendapatan, pesanan aktif).
+- [ ] Layar Monitoring Semua Pesanan Real-Time (filter berdasarkan status, kategori layanan, tanggal, dan petugas).
+- [ ] Layar **Verifikasi Dokumen Medis & Pembayaran QRIS**:
+  - [ ] Tinjau & setujui/tolak foto resep atau surat pengantar dokter.
+  - [ ] Tinjau bukti bayar QRIS dan konfirmasi status lunas (`paid`).
+  - [ ] Opsi penugasan manual petugas (*manual override*) jika auto-matching membutuhkan penyesuaian.
+
+### 7.2. Manajemen Master Data, Shift & Pengaturan Sistem
+- [ ] Layar Kelola **Katalog Layanan & Paket** (`service_categories` & `service_packages`: tambah/edit paket, harga dasar, `simrs_service_code`, toggle `requires_prescription` & `is_active`).
+- [ ] Layar Kelola **Pengaturan Sistem** (`system_settings`):
+  - [ ] Ubah **Tarif Ongkir Farmasi per Km** (`pharmacy_rate_per_km`).
+  - [ ] Atur **Batas Radius Layanan Tambolaka** (`max_service_radius_km`) & titik koordinat RS.
+  - [ ] Kelola gambar QRIS RS & nomor kontak darurat/info.
+- [ ] Layar Kelola **Promo & Voucher Diskon** (`promos`: buat/edit kode promo, tipe diskon `%` atau nominal, min. transaksi, kuota, periode berlaku).
+- [ ] Layar Kelola **Akun & Jadwal Shift Petugas** (`users` internal & `staff_shifts`: atur hari dan jam shift per petugas).
+
+### 7.3. Export Laporan SIMRS-Ready
+- [ ] Layar **Laporan & Ekspor Data SIMRS**:
+  - [ ] Filter rentang tanggal, kategori layanan, dan status ekspor (`is_exported_to_simrs`).
+  - [ ] Pratinjau tabel rekapitulasi kunjungan, tindakan medis (`simrs_service_code`, `no_rm_rs`), dan hasil lab.
+  - [ ] Tombol **Export ke CSV** dan **Export ke PDF** serta penandaan data sudah diekspor.
+
+---
+
+## Fase 8: Integrasi End-to-End, Polish UI/UX & Pengujian
+> **PIC:** **Fida** (Sisi Pasien) & **Zalfa** (Sisi Petugas & Admin)
+
+- [ ] Integrasi penuh seluruh stream real-time Firestore & penanganan *loading/error/empty state* di semua layar *(Fida & Zalfa)*.
+- [ ] Pengujian alur *Push Notification (FCM)* dan deep-link notifikasi ke halaman detail pesanan *(Fida & Zalfa)*.
+- [ ] Pengujian responsivitas UI di berbagai ukuran layar Android & iOS *(Fida & Zalfa)*.
+- [ ] Uji coba skenario lengkap (End-to-End UAT):
+  - [ ] Alur A: Booking Keperawatan / Fisioterapi / Home Lab → Verifikasi → Auto-Matching → Kunjungan → Catatan Medis/Hasil Lab → Selesai *(Fida & Zalfa)*.
+  - [ ] Alur B: Booking Home Farmasi → Input Harga Obat → Ongkir Otomatis → Pembayaran → Auto-Matching Kurir → Obat Diterima *(Fida & Zalfa)*.
+  - [ ] Tombol Emergency 24 Jam & Export Laporan SIMRS *(Fida & Zalfa)*.
