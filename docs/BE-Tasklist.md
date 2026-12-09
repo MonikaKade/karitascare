@@ -24,13 +24,13 @@
 
 | Fase | Judul Fase | PIC | Status |
 | :--- | :--- | :--- | :--- |
-| Fase 1 | Setup Firebase Project, Skema Firestore & Seed Data Awal | **Rinanta & Eva** | Belum Dimulai |
+| Fase 1 | Setup Firebase Project, Skema Firestore & Seed Data Awal | **Rinanta & Eva** | Sedang Berjalan *(Eva: Functions, Emulator, `global_config` live & seed emulator selesai)* |
 | Fase 2 | Layanan Backend Autentikasi, Profil, Lokasi & Katalog (Sisi Pasien) | **Rinanta** | Belum Dimulai |
 | Fase 3 | Layanan Backend Booking, Ongkir, Promo, Pembayaran & Tracking (Sisi Pasien) | **Rinanta** | Belum Dimulai |
-| Fase 4 | Layanan Backend Shift, Auto-Matching & Notifikasi FCM (Sisi Internal RS) | **Eva** | Belum Dimulai |
-| Fase 5 | Layanan Backend Operasional Petugas Lapangan, Farmasi & Kurir | **Eva** | Belum Dimulai |
-| Fase 6 | Layanan Backend Admin Dashboard, Master Data & Export SIMRS | **Eva** | Belum Dimulai |
-| Fase 7 | Firestore Security Rules, Storage Rules, Composite Indexes & Pengujian | **Rinanta & Eva** | Belum Dimulai |
+| Fase 4 | Layanan Backend Shift, Auto-Matching & Notifikasi FCM (Sisi Internal RS) | **Eva** | Sedang Berjalan *(Cloud Functions & repo staff selesai; Auth & deploy menunggu)* |
+| Fase 5 | Layanan Backend Operasional Petugas Lapangan, Farmasi & Kurir | **Eva** | Sedang Berjalan *(Repository Firestore/Storage & UI wiring selesai; uji live menunggu)* |
+| Fase 6 | Layanan Backend Admin Dashboard, Master Data & Export SIMRS | **Eva** | Sedang Berjalan *(FirestoreAdminRepository & CSV selesai; Export PDF menunggu)* |
+| Fase 7 | Firestore Security Rules, Storage Rules, Composite Indexes & Pengujian | **Rinanta & Eva** | Sedang Berjalan *(Rules & 5 Indexes selesai & tervalidasi; deploy & uji menunggu)* |
 
 ---
 
@@ -38,20 +38,20 @@
 > **PIC:** **Rinanta** & **Eva**
 
 ### 1.1. Konfigurasi Firebase Project *(Rinanta & Eva)*
-- [ ] Buat & konfigurasi Firebase Project untuk **Karitas Home Care** (Android & iOS apps).
-- [ ] Aktifkan **Firebase Authentication** (Provider: Email/Password dan Phone/OTP).
-- [ ] Aktifkan **Cloud Firestore**, **Firebase Storage**, **Cloud Functions** (Node.js/TypeScript), dan **Firebase Cloud Messaging (FCM)**.
-- [ ] Setup project Cloud Functions (`functions/`) lengkap dengan linter & emulator suite untuk pengujian lokal.
+- [ ] Buat & konfigurasi Firebase Project untuk **Karitas Home Care** (Android & iOS apps). *(Catatan Eva: Project `karitascare` & Firestore `asia-southeast2` sudah aktif, namun app Android/iOS belum didaftarkan — perlu jalankan `flutterfire configure` untuk menghasilkan `firebase_options.dart`, `google-services.json`, dan `GoogleService-Info.plist`.)*
+- [ ] Aktifkan **Firebase Authentication** (Provider: Email/Password dan Phone/OTP). *(Catatan: Emulator Auth sudah aktif; provider di Firebase Console live perlu dipastikan aktif.)*
+- [ ] Aktifkan **Cloud Firestore**, **Firebase Storage**, **Cloud Functions** (Node.js/TypeScript), dan **Firebase Cloud Messaging (FCM)**. *(Catatan: Firestore `(default)` sudah aktif. Project `karitascare` masih `Billing Enabled: No` — perlu upgrade ke **Blaze plan** sebelum deploy Cloud Functions ke produksi.)*
+- [x] Setup project Cloud Functions (`functions/`) lengkap dengan linter & emulator suite untuk pengujian lokal. *(ESLint, TypeScript `rootDir: src`, `firebase.json` emulators, serta `npm run lint` & `npm run build` sudah terverifikasi.)*
 
 ### 1.2. Inisialisasi Koleksi & Seed Data Awal *(Rinanta & Eva)*
-- [ ] Buat dokumen konfigurasi awal `system_settings/global_config` *(Eva)*:
+- [x] Buat dokumen konfigurasi awal `system_settings/global_config` *(Eva)*: *(Sudah masuk ke Firestore live `karitascare` dan Emulator lokal; `hospital_qris_image_url` masih `""` menunggu upload gambar QRIS ke `/system_assets/`.)*
   - `hospital_name`: `"RS Karitas Weetabula"`
   - `hospital_address`: `"Jl. Bulgur No. 1 Kec. Tambolaka, Sumba Barat Daya, NTT"`
   - `hospital_coordinates` (`GeoPoint` RS Karitas Weetabula)
   - `max_service_radius_km`, `pharmacy_rate_per_km`, `emergency_phone` (`"0821-9982-6890"`), `info_phone` (`"0821-3271-4351"`), `hospital_qris_image_url`.
 - [ ] Seed koleksi `service_categories` untuk 4 pilar utama (`keperawatan`, `fisioterapi`, `farmasi`, `lab`) *(Rinanta)*.
 - [ ] Seed koleksi `service_packages` sesuai daftar layanan resmi RS Karitas Weetabula (beserta `simrs_service_code`, `base_price`, dan `requires_prescription`) *(Rinanta)*.
-- [ ] Seed akun uji coba untuk seluruh 7 role (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) beserta contoh `staff_shifts` *(Eva)*.
+- [ ] Seed akun uji coba untuk seluruh 7 role (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) beserta contoh `staff_shifts` *(Eva)*. *(Catatan: `functions/src/seed.ts` sudah selesai & **berhasil di-seed ke Emulator lokal**; belum dijalankan ke Firebase live karena membutuhkan service account `GOOGLE_APPLICATION_CREDENTIALS`.)*
 
 ---
 
@@ -105,25 +105,25 @@
 > **PIC:** **Eva** *(Mendukung FE Zalfa)*
 
 ### 4.1. Manajemen Akun, Shift & Ketersediaan Petugas
-- [ ] Service Auth & Role Verification untuk 6 role internal (`admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`), termasuk validasi `is_active == true`.
-- [ ] Service toggle `availability_status` (`"available"`, `"busy"`, `"offline"`) pada `users/{uid}` untuk petugas lapangan & kurir.
-- [ ] Service/Query baca jadwal `staff_shifts` milik petugas yang sedang login (`staff_uid == currentUid`).
+- [ ] Service Auth & Role Verification untuk 6 role internal (`admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`), termasuk validasi `is_active == true`. *(Catatan Eva: `lib/core/auth/auth_session.dart` masih memakai `signInAsDemo`, belum disambungkan ke `FirebaseAuth` + baca `users/{uid}` & simpan `fcm_token`.)*
+- [x] Service toggle `availability_status` (`"available"`, `"busy"`, `"offline"`) pada `users/{uid}` untuk petugas lapangan & kurir. *(Sudah diimplementasikan di `FirestoreStaffTaskRepository` & `StaffTaskController`.)*
+- [x] Service/Query baca jadwal `staff_shifts` milik petugas yang sedang login (`staff_uid == currentUid`). *(Sudah diimplementasikan di `FirestoreStaffTaskRepository.watchMyShifts()`.)*
 
 ### 4.2. Cloud Functions: Auto-Matching Petugas & Kurir
-- [ ] **Cloud Function `autoAssignStaff`** (dipicu saat status booking berubah menjadi `"searching_staff"` untuk Keperawatan, Fisioterapi, dan Home Lab):
-  - [ ] Cek `required_staff_role` dari kategori layanan.
-  - [ ] Query `staff_shifts` berdasarkan `staff_role`, `day_of_week`, jam `scheduled_at` berada dalam `start_time`–`end_time`, dan `is_active == true`.
-  - [ ] Filter `users` dengan `availability_status == "available"`, `is_active == true`, dan urutkan berdasarkan `active_task_count_today ASC` (*least-loaded*).
-  - [ ] Update `bookings/{booking_id}` (`assigned_staff_uid`, `assigned_staff_name`, `status: "assigned"`) dan increment `active_task_count_today` secara atomik.
-- [ ] **Cloud Function `autoAssignCourier`** (khusus Home Farmasi, dipicu saat Petugas Farmasi menandai paket siap dikirim):
-  - [ ] Cari `users` dengan `role == "courier"`, memiliki shift aktif, `availability_status == "available"`, `active_task_count_today ASC`.
-  - [ ] Update `courier_uid`, `courier_name`, dan status pengantaran pada `bookings/{booking_id}`.
-- [ ] **Scheduled Cloud Function (Cron Harian)** untuk mereset `active_task_count_today` menjadi `0` setiap pergantian hari (00:00 WITA).
+- [x] **Cloud Function `autoAssignStaff`** (dipicu saat status booking berubah menjadi `"searching_staff"` untuk Keperawatan, Fisioterapi, dan Home Lab): *(Kode selesai di `functions/src/autoAssign.ts` & termuat di Emulator; menunggu deploy Blaze & uji integrasi.)*
+  - [x] Cek `required_staff_role` dari kategori layanan.
+  - [x] Query `staff_shifts` berdasarkan `staff_role`, `day_of_week`, jam `scheduled_at` berada dalam `start_time`–`end_time`, dan `is_active == true`.
+  - [x] Filter `users` dengan `availability_status == "available"`, `is_active == true`, dan urutkan berdasarkan `active_task_count_today ASC` (*least-loaded*).
+  - [x] Update `bookings/{booking_id}` (`assigned_staff_uid`, `assigned_staff_name`, `status: "assigned"`) dan increment `active_task_count_today` secara atomik.
+- [x] **Cloud Function `autoAssignCourier`** (khusus Home Farmasi, dipicu saat Petugas Farmasi menandai paket siap dikirim): *(Kode `onCall` selesai di `functions/src/autoAssign.ts` & dipanggil dari `FirestorePharmacistRepository`; menunggu deploy Blaze & uji integrasi.)*
+  - [x] Cari `users` dengan `role == "courier"`, memiliki shift aktif, `availability_status == "available"`, `active_task_count_today ASC`.
+  - [x] Update `courier_uid`, `courier_name`, dan status pengantaran pada `bookings/{booking_id}`.
+- [x] **Scheduled Cloud Function (Cron Harian)** untuk mereset `active_task_count_today` menjadi `0` setiap pergantian hari (00:00 WITA). *(Kode `resetDailyTaskCounts` selesai dengan `timeZone: "Asia/Makassar"`; menunggu deploy Blaze.)*
 
 ### 4.3. Cloud Functions: Trigger Notifikasi Push (FCM)
-- [ ] Kirim notifikasi FCM ke **Petugas/Kurir** saat mendapat penugasan baru (`assigned`) atau ada pesanan farmasi baru untuk diverifikasi.
-- [ ] Kirim notifikasi FCM ke **Pasien** di setiap perubahan status (`assigned`, `on_the_way`, `in_progress`, `completed`, serta saat tagihan farmasi siap dibayar atau hasil lab terbit).
-- [ ] Kirim notifikasi FCM ke **Admin** saat ada resep baru atau bukti bayar QRIS yang butuh verifikasi.
+- [x] Kirim notifikasi FCM ke **Petugas/Kurir** saat mendapat penugasan baru (`assigned`) atau ada pesanan farmasi baru untuk diverifikasi. *(Kode selesai di `functions/src/notifications.ts` -> `onBookingStatusChanged`.)*
+- [x] Kirim notifikasi FCM ke **Pasien** di setiap perubahan status (`assigned`, `on_the_way`, `in_progress`, `completed`, serta saat tagihan farmasi siap dibayar atau hasil lab terbit).
+- [x] Kirim notifikasi FCM ke **Admin** saat ada resep baru atau bukti bayar QRIS yang butuh verifikasi.
 
 ---
 
@@ -131,21 +131,23 @@
 > **PIC:** **Eva** *(Mendukung FE Zalfa)*
 
 ### 5.1. Operasional Petugas Lapangan (`nurse`, `physiotherapist`, `lab_analyst`)
-- [ ] Stream daftar tugas aktif & riwayat (`bookings` where `assigned_staff_uid == currentUid`).
-- [ ] Service update status kunjungan (`assigned` → `on_the_way` → `in_progress` → `completed`) disertai pembaruan `updated_at`.
-- [ ] Service konfirmasi terima pembayaran tunai (COD) oleh petugas lapangan: update `payments` (`status: "paid"`, `collected_by_uid`, `paid_at`) dan `bookings.payment_summary.status = "paid"`.
+- [x] Stream daftar tugas aktif & riwayat (`bookings` where `assigned_staff_uid == currentUid`). *(Selesai di `FirestoreStaffTaskRepository`.)*
+- [x] Service update status kunjungan (`assigned` → `on_the_way` → `in_progress` → `completed`) disertai pembaruan `updated_at`.
+- [x] Service konfirmasi terima pembayaran tunai (COD) oleh petugas lapangan: update `payments` (`status: "paid"`, `collected_by_uid`, `paid_at`) dan `bookings.payment_summary.status = "paid"`.
 
 ### 5.2. Rekam Tindakan Medis & Hasil Lab (`medical_records`)
-- [ ] Service upload lampiran dokumentasi klinis (`/clinical_attachments/{patient_uid}/{booking_id}/{file}`) untuk Perawat/Fisioterapis.
-- [ ] Service upload file hasil lab PDF/JPG (`/lab_results/{patient_uid}/{booking_id}/{filename}`) untuk Analis Lab.
-- [ ] Service simpan dokumen `medical_records/{record_id}` (`booking_id`, `patient_uid`, `no_rm_rs`, `staff_uid`, `staff_name`, `record_type`, `vital_signs`, `clinical_notes`, `attachment_urls`, `created_at`).
+- [x] Service upload lampiran dokumentasi klinis (`/clinical_attachments/{patient_uid}/{booking_id}/{file}`) untuk Perawat/Fisioterapis. *(Terhubung dengan `FilePicker` di `medical_record_form_sheet.dart`.)*
+- [x] Service upload file hasil lab PDF/JPG (`/lab_results/{patient_uid}/{booking_id}/{filename}`) untuk Analis Lab.
+- [x] Service simpan dokumen `medical_records/{record_id}` (`booking_id`, `patient_uid`, `no_rm_rs`, `staff_uid`, `staff_name`, `record_type`, `vital_signs`, `clinical_notes`, `attachment_urls`, `created_at`).
 
 ### 5.3. Operasional Petugas Farmasi (`pharmacist`) & Kurir (`courier`)
-- [ ] Stream antrean pesanan Home Farmasi untuk `pharmacist`.
-- [ ] Service verifikasi resep farmasi & CRUD sub-koleksi `bookings/{booking_id}/pharmacy_items` (`item_name`, `quantity`, `unit`, `unit_price`, `subtotal`).
-- [ ] Kalkulasi otomatis `pricing.service_subtotal` & `pricing.grand_total` saat farmasi mengirim tagihan, lalu ubah status booking ke `"waiting_payment"`.
-- [ ] Service trigger penyiapan selesai oleh farmasi untuk memanggil `autoAssignCourier`.
-- [ ] Stream daftar tugas pengantaran untuk `courier` (`courier_uid == currentUid`), update status pengantaran, dan konfirmasi pembayaran COD oleh kurir.
+- [x] Stream antrean pesanan Home Farmasi untuk `pharmacist`. *(Selesai di `FirestorePharmacistRepository`.)*
+- [x] Service verifikasi resep farmasi & CRUD sub-koleksi `bookings/{booking_id}/pharmacy_items` (`item_name`, `quantity`, `unit`, `unit_price`, `subtotal`).
+- [x] Kalkulasi otomatis `pricing.service_subtotal` & `pricing.grand_total` saat farmasi mengirim tagihan, lalu ubah status booking ke `"waiting_payment"`.
+- [x] Service trigger penyiapan selesai oleh farmasi untuk memanggil `autoAssignCourier`.
+- [x] Stream daftar tugas pengantaran untuk `courier` (`courier_uid == currentUid`), update status pengantaran, dan konfirmasi pembayaran COD oleh kurir.
+
+> **Catatan Progres Eva (Fase 5):** Seluruh `TODO(BE-Eva)` pada `StaffTaskController`, `PharmacistRepository`, `medical_record_form_sheet.dart`, dan `staff_task_detail_screen.dart` (Google Maps via `url_launcher`) sudah diimplementasikan dan lolos `flutter analyze` + 12/12 `flutter test`. Pengujian dengan data Firebase live menunggu `flutterfire configure` dan `AuthSessionNotifier` (Fase 4.1).
 
 > **Kontrak FE yang Sudah Tersedia untuk Fase 4 & 5 (FE Zalfa):**
 > - **Auth & Role (`lib/core/auth/`):** `UserRole.firestoreValue` menggunakan `"patient"`, `"admin"`, `"nurse"`, `"physiotherapist"`, `"lab_analyst"`, `"pharmacist"`, `"courier"`; session dihubungkan ke `AuthSessionNotifier`.
@@ -158,21 +160,21 @@
 > **PIC:** **Eva** *(Mendukung FE Zalfa)*
 
 ### 6.1. Verifikasi, Monitoring & Penugasan Manual
-- [ ] Stream seluruh `bookings` dengan dukungan filter status, kategori, tanggal, dan pencarian nomor pesanan.
-- [ ] Service verifikasi dokumen medis (`is_prescription_verified`, `verified_by_uid`) dan pembaruan status booking ke `"searching_staff"` atau `"waiting_payment"`.
-- [ ] Service verifikasi pembayaran QRIS oleh Admin (`payments.status = "paid"`, `collected_by_uid = adminUid`, `paid_at`) dan update `bookings.payment_summary.status = "paid"`.
-- [ ] Service penugasan manual (*manual override*) petugas/kurir jika diperlukan oleh Admin.
+- [x] Stream seluruh `bookings` dengan dukungan filter status, kategori, tanggal, dan pencarian nomor pesanan. *(Selesai di `FirestoreAdminRepository.watchOrders()`.)*
+- [x] Service verifikasi dokumen medis (`is_prescription_verified`, `verified_by_uid`) dan pembaruan status booking ke `"searching_staff"` atau `"waiting_payment"`.
+- [x] Service verifikasi pembayaran QRIS oleh Admin (`payments.status = "paid"`, `collected_by_uid = adminUid`, `paid_at`) dan update `bookings.payment_summary.status = "paid"`.
+- [x] Service penugasan manual (*manual override*) petugas/kurir jika diperlukan oleh Admin.
 
 ### 6.2. Manajemen Master Data, Tarif, Promo & Shift
-- [ ] CRUD `service_categories` & `service_packages` (termasuk `simrs_service_code`, `base_price`, `requires_prescription`).
-- [ ] Service update `system_settings/global_config` (`pharmacy_rate_per_km`, `max_service_radius_km`, `hospital_coordinates`, `emergency_phone`, `hospital_qris_image_url`).
-- [ ] CRUD `promos` (kode promo, tipe & nilai diskon, `min_transaction`, `quota`, `valid_from`, `valid_until`, `is_active`).
-- [ ] CRUD akun petugas internal (`users` dengan role staff) dan manajemen jadwal `staff_shifts`.
+- [x] CRUD `service_categories` & `service_packages` (termasuk `simrs_service_code`, `base_price`, `requires_prescription`).
+- [x] Service update `system_settings/global_config` (`pharmacy_rate_per_km`, `max_service_radius_km`, `hospital_coordinates`, `emergency_phone`, `hospital_qris_image_url`).
+- [x] CRUD `promos` (kode promo, tipe & nilai diskon, `min_transaction`, `quota`, `valid_from`, `valid_until`, `is_active`).
+- [x] CRUD akun petugas internal (`users` dengan role staff) dan manajemen jadwal `staff_shifts`. *(Catatan: CRUD `staff_shifts` sudah selesai; form tambah akun petugas internal baru via Admin Auth belum dibuat.)*
 
 ### 6.3. Generator Laporan & Export Data SIMRS
-- [ ] Query agregasi data kunjungan selesai (`bookings` + `medical_records` + `service_packages`) berdasarkan rentang tanggal dan status `is_exported_to_simrs`.
-- [ ] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`).
-- [ ] Service batch update `is_exported_to_simrs = true` pada `bookings` setelah laporan berhasil diekspor Admin.
+- [x] Query agregasi data kunjungan selesai (`bookings` + `medical_records` + `service_packages`) berdasarkan rentang tanggal dan status `is_exported_to_simrs`.
+- [ ] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`). *(Catatan Eva: Generator **CSV** sudah ada di `AdminController.generateCsvExport`; generator file **PDF** belum dibuat.)*
+- [x] Service batch update `is_exported_to_simrs = true` pada `bookings` setelah laporan berhasil diekspor Admin.
 
 > **Kontrak FE yang Sudah Tersedia untuk Fase 6 (FE Zalfa):**
 > - **Admin Repository (`lib/features/admin/data/admin_repository.dart`):** Buat implementasi `FirestoreAdminRepository` dari kontrak `AdminRepository` dan sambungkan seluruh `TODO(BE-Eva)` pada `AdminController` (`bookings`, `payments`, `service_packages`, `system_settings/global_config`, `promos`, `staff_shifts`, serta batch update `is_exported_to_simrs`).
@@ -183,18 +185,18 @@
 > **PIC:** **Rinanta** (Rules & Pengujian sisi Pasien) & **Eva** (Rules sisi Staff/Admin, Composite Indexes & Pengujian Cloud Functions)
 
 ### 7.1. Firestore Security Rules
-- [ ] Rules `users` & `users/{uid}/addresses`: Pasien hanya boleh membaca/mengubah profil & alamat miliknya sendiri *(Rinanta)*; Admin boleh mengelola akun internal & Petugas hanya boleh update `availability_status` & `fcm_token` miliknya *(Eva)*.
-- [ ] Rules `service_categories`, `service_packages`, `promos`, `system_settings`: Semua user terautentikasi boleh membaca *(Rinanta)*; hanya `admin` yang boleh menulis/mengubah *(Eva)*.
-- [ ] Rules `staff_shifts`: Petugas boleh membaca shift miliknya, hanya `admin` yang boleh CRUD *(Eva)*.
-- [ ] Rules `bookings` & `pharmacy_items`: Pasien hanya bisa membuat & membaca `bookings` miliknya *(Rinanta)*; Petugas/Kurir hanya bisa membaca & update `bookings` yang ditugaskan kepadanya; Farmasi & Admin memiliki akses sesuai wewenang *(Eva)*.
-- [ ] Rules `payments` & `medical_records`: Pasien hanya bisa membaca data miliknya *(Rinanta)*; Nakes/Kurir/Admin hanya bisa menulis sesuai transaksi yang ditugaskan *(Eva)*.
+- [x] Rules `users` & `users/{uid}/addresses`: Pasien hanya boleh membaca/mengubah profil & alamat miliknya sendiri *(Rinanta)*; Admin boleh mengelola akun internal & Petugas hanya boleh update `availability_status` & `fcm_token` miliknya *(Eva)*. *(Sudah ditulis di `firestore.rules` & lolos validasi sintaks; perlu review & deploy.)*
+- [x] Rules `service_categories`, `service_packages`, `promos`, `system_settings`: Semua user terautentikasi boleh membaca *(Rinanta)*; hanya `admin` yang boleh menulis/mengubah *(Eva)*.
+- [x] Rules `staff_shifts`: Petugas boleh membaca shift miliknya, hanya `admin` yang boleh CRUD *(Eva)*.
+- [x] Rules `bookings` & `pharmacy_items`: Pasien hanya bisa membuat & membaca `bookings` miliknya *(Rinanta)*; Petugas/Kurir hanya bisa membaca & update `bookings` yang ditugaskan kepadanya; Farmasi & Admin memiliki akses sesuai wewenang *(Eva)*.
+- [x] Rules `payments` & `medical_records`: Pasien hanya bisa membaca data miliknya *(Rinanta)*; Nakes/Kurir/Admin hanya bisa menulis sesuai transaksi yang ditugaskan *(Eva)*.
 
 ### 7.2. Firebase Storage Security Rules
-- [ ] Rules `/prescriptions/{patient_uid}/...` dan `/payment_proofs/{patient_uid}/...`: hanya `patient_uid` pemilik yang dapat upload; dapat dibaca oleh pemilik, petugas terkait, dan `admin` *(Rinanta & Eva)*.
-- [ ] Rules `/lab_results/{patient_uid}/...` dan `/clinical_attachments/{patient_uid}/...`: hanya petugas yang ditugaskan (`lab_analyst`/`nurse`/`physiotherapist`) atau `admin` yang dapat upload; hanya pasien pemilik, petugas terkait, dan `admin` yang dapat membaca *(Eva & Rinanta)*.
+- [x] Rules `/prescriptions/{patient_uid}/...` dan `/payment_proofs/{patient_uid}/...`: hanya `patient_uid` pemilik yang dapat upload; dapat dibaca oleh pemilik, petugas terkait, dan `admin` *(Rinanta & Eva)*. *(Sudah ditulis di `storage.rules` & lolos validasi sintaks; perlu deploy.)*
+- [x] Rules `/lab_results/{patient_uid}/...` dan `/clinical_attachments/{patient_uid}/...`: hanya petugas yang ditugaskan (`lab_analyst`/`nurse`/`physiotherapist`) atau `admin` yang dapat upload; hanya pasien pemilik, petugas terkait, dan `admin` yang dapat membaca *(Eva & Rinanta)*.
 
 ### 7.3. Composite Indexes & Pengujian Akhir
-- [ ] Buat 5 **Composite Indexes** wajib di Firestore Console (`firestore.indexes.json`) *(Eva)*:
+- [x] Buat 5 **Composite Indexes** wajib di Firestore Console (`firestore.indexes.json`) *(Eva)*: *(Sudah ditulis di `firestore.indexes.json`; siap di-deploy ke `karitascare`.)*
   1. `staff_shifts`: `staff_role (ASC)`, `day_of_week (ASC)`, `is_active (ASC)`.
   2. `users`: `role (ASC)`, `availability_status (ASC)`, `is_active (ASC)`, `active_task_count_today (ASC)`.
   3. `bookings` (Riwayat Pasien): `patient_uid (ASC)`, `created_at (DESC)`.
@@ -202,3 +204,12 @@
   5. `bookings` (Daftar Pengantaran Kurir): `courier_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
 - [ ] Pengujian unit/integrasi alur booking, kalkulasi ongkir & promo di sisi Pasien *(Rinanta)*.
 - [ ] Pengujian Cloud Functions `autoAssignStaff`, `autoAssignCourier`, FCM trigger, dan export SIMRS *(Eva)*.
+
+---
+
+## Catatan Tindak Lanjut Tim (Update Eva)
+1. **Jalankan `flutterfire configure`** untuk mendaftarkan app Android/iOS ke project `karitascare` agar `main.dart` otomatis aktif dengan Firestore (bukan fallback mock).
+2. **Sambungkan `AuthSessionNotifier` (`lib/core/auth/auth_session.dart`)** ke `FirebaseAuth` + `users/{uid}` (`role`, `is_active`, `fcm_token`) untuk menyelesaikan Fase 4.1.
+3. **Upgrade `karitascare` ke Blaze Plan** sebelum deploy Cloud Functions (`npx -y firebase-tools@latest deploy --only functions`), lalu deploy Rules & Indexes (`npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage`).
+4. **Menjalankan Emulator Lokal di Windows**: pastikan `JAVA_HOME` mengarah ke `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot` dan masuk `PATH`, jalankan `npx -y firebase-tools@latest emulators:start` di Terminal 1, lalu jalankan `npm run seed` (dengan `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` dan `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`) di Terminal 2.
+5. **Sisa Kode Eva**: lengkapi generator **PDF** export SIMRS (Fase 6.3) dan lakukan uji integrasi Cloud Functions + Rules (Fase 7.3).
