@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/auth/auth_session.dart';
+import 'core/config/app_config.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/admin/data/admin_repository.dart';
@@ -13,19 +14,25 @@ import 'features/staff/data/firestore_staff_task_repository.dart';
 import 'features/staff/data/staff_task_repository.dart';
 
 Future<void> main() async {
+  await bootstrapApp();
+}
+
+Future<void> bootstrapApp({AppConfig? config}) async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppConfig.current = config ?? AppConfig.fromEnvironment();
   try {
     await Firebase.initializeApp();
   } catch (_) {
     // Firebase options not yet configured via FlutterFire CLI; demo mode remains active.
   }
-  runApp(const KaritasCareApp());
+  runApp(KaritasCareApp(config: AppConfig.current));
 }
 
 class KaritasCareApp extends StatefulWidget {
-  const KaritasCareApp({super.key, this.authSession});
+  const KaritasCareApp({super.key, this.authSession, this.config});
 
   final AuthSessionNotifier? authSession;
+  final AppConfig? config;
 
   @override
   State<KaritasCareApp> createState() => _KaritasCareAppState();
@@ -80,8 +87,9 @@ class _KaritasCareAppState extends State<KaritasCareApp> {
 
   @override
   Widget build(BuildContext context) {
+    final activeConfig = widget.config ?? AppConfig.current;
     return MaterialApp.router(
-      title: 'KaritasCare',
+      title: activeConfig.flavor.appTitle,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       routerConfig: _router,

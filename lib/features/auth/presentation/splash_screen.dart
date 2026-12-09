@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Splash screen shown while auth session is being initialized.
@@ -8,19 +9,28 @@ class SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    return Scaffold(
       backgroundColor: AppColors.primary,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.favorite_rounded,
-              size: 72,
-              color: AppColors.accent,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Image.asset(
+                AppAssets.logoKaritas,
+                width: 96,
+                height: 96,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => const Icon(
+                  Icons.favorite_rounded,
+                  size: 72,
+                  color: AppColors.accent,
+                ),
+              ),
             ),
-            SizedBox(height: 16),
-            Text(
+            const SizedBox(height: 16),
+            const Text(
               'KaritasCare',
               style: TextStyle(
                 fontSize: 26,
@@ -28,8 +38,8 @@ class SplashScreen extends StatelessWidget {
                 color: AppColors.white,
               ),
             ),
-            SizedBox(height: 6),
-            Text(
+            const SizedBox(height: 6),
+            const Text(
               'RS Karitas Weetabula',
               style: TextStyle(
                 fontSize: 14,

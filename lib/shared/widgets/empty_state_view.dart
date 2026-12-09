@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_spacing.dart';
+
+/// Alias matching FE-Tasklist naming (`EmptyStateWidget`) for shared usage.
+typedef EmptyStateWidget = EmptyStateView;
 
 /// Reusable empty/error state widget following DESIGN.md visual identity.
 class EmptyStateView extends StatelessWidget {
@@ -9,11 +13,15 @@ class EmptyStateView extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +48,16 @@ class EmptyStateView extends StatelessWidget {
                 subtitle!,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              ElevatedButton(
+                onPressed: onAction,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(180, AppSpacing.minTouchTarget),
+                ),
+                child: Text(actionLabel!),
               ),
             ],
           ],

@@ -19,7 +19,7 @@
 
 | Fase | Judul Fase | PIC | Status |
 | :--- | :--- | :--- | :--- |
-| Fase 1 | Setup Project, Design System & Autentikasi | **Fida & Zalfa** | Sedang Berjalan (Bagian Zalfa Selesai) |
+| Fase 1 | Setup Project, Design System & Autentikasi | **Fida & Zalfa** | Selesai (Fida & Zalfa) |
 | Fase 2 | Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar | **Fida** | Belum Dimulai |
 | Fase 3 | Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien) | **Fida** | Belum Dimulai |
 | Fase 4 | Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien | **Fida** | Belum Dimulai |
@@ -35,21 +35,21 @@
 
 ### 1.1. Inisialisasi Project & Arsitektur Flutter *(Fida & Zalfa)*
 - [x] Inisialisasi project Flutter (`karitascare`) dan struktur folder (*clean/feature-first architecture*: `core/`, `features/`, `shared/`).
-- [ ] Setup package utama (`firebase_core`, `firebase_auth`, `cloud_firestore`, `firebase_storage`, `firebase_messaging`, state management, routing, `geolocator`/maps, `url_launcher`, `image_picker`, `file_picker`).
-- [ ] Konfigurasi `flavors` / environment dan aset awal (logo RS Karitas Weetabula, ikon 4 pilar layanan).
+- [x] Setup package utama (`firebase_core`, `firebase_auth`, `cloud_firestore`, `firebase_storage`, `firebase_messaging`, state management, routing, `geolocator`/maps, `url_launcher`, `image_picker`, `file_picker`).
+- [x] Konfigurasi `flavors` / environment dan aset awal (logo RS Karitas Weetabula, ikon 4 pilar layanan).
 
 ### 1.2. Design System & Komponen UI Reusable *(Fida)*
 - [x] Definisi palet warna resmi identitas visual RS Karitas Weetabula (`AppColors`: primary, secondary, semantic success/warning/error/emergency).
-- [ ] Definisi tipografi (`AppTextStyles`) dan spacing/radius constants (`AppSpacing`).
-- [ ] Komponen tombol reusable (`PrimaryButton`, `SecondaryButton`, `EmergencyButton` dengan aksen mencolok).
-- [ ] Komponen input form reusable (`CustomTextField`, `PhoneInputField`, `DateTimePickerField`, `ImageUploadBox`).
-- [ ] Komponen kartu reusable (`ServiceCategoryCard`, `ServicePackageCard`, `PromoBannerCard`, `StatusBadge`, `EmptyStateWidget`, `LoadingSkeleton`).
+- [x] Definisi tipografi (`AppTextStyles`) dan spacing/radius constants (`AppSpacing`).
+- [x] Komponen tombol reusable (`PrimaryButton`, `SecondaryButton`, `EmergencyButton` dengan aksen mencolok).
+- [x] Komponen input form reusable (`CustomTextField`, `PhoneInputField`, `DateTimePickerField`, `ImageUploadBox`).
+- [x] Komponen kartu reusable (`ServiceCategoryCard`, `ServicePackageCard`, `PromoBannerCard`, `StatusBadge`, `EmptyStateWidget`, `LoadingSkeleton`).
 
 ### 1.3. Autentikasi & Multi-Role Routing *(Fida & Zalfa)*
 - [x] Splash Screen dengan pengecekan sesi login & auto-redirect berdasarkan `role` (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) *(Fida & Zalfa)*.
-- [ ] Layar Login (Email/Password & Nomor HP OTP) *(Fida)*.
-- [ ] Layar Registrasi Akun Pasien (Nama lengkap, No. HP/WA, Email, Password, opsional `no_rm_rs`) *(Fida)*.
-- [ ] Layar Lupa Password / Verifikasi OTP *(Fida)*.
+- [x] Layar Login (Email/Password & Nomor HP OTP) *(Fida)*.
+- [x] Layar Registrasi Akun Pasien (Nama lengkap, No. HP/WA, Email, Password, opsional `no_rm_rs`) *(Fida)*.
+- [x] Layar Lupa Password / Verifikasi OTP *(Fida)*.
 - [x] Router & Shell Bottom Navigation Bar khusus masing-masing role internal RS (Petugas Lapangan, Farmasi, Kurir, Admin) *(Zalfa)*.
 
 ---

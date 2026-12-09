@@ -12,7 +12,10 @@ import '../../features/admin/presentation/admin_reports_screen.dart';
 import '../../features/admin/presentation/admin_settings_screen.dart';
 import '../../features/admin/presentation/admin_shell.dart';
 import '../../features/admin/presentation/admin_shifts_screen.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/otp_verification_screen.dart';
+import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/pharmacist/data/pharmacist_repository.dart';
 import '../../features/pharmacist/presentation/pharmacist_history_screen.dart';
@@ -52,13 +55,20 @@ GoRouter createAppRouter(
         return location == '/splash' ? null : '/splash';
       }
 
+      const publicAuthRoutes = {
+        '/login',
+        '/register',
+        '/forgot-password',
+        '/otp-verification',
+      };
+
       final session = authSession.currentUser;
       if (session == null || !session.isActive) {
-        return location == '/login' ? null : '/login';
+        return publicAuthRoutes.contains(location) ? null : '/login';
       }
 
       final role = session.role;
-      if (location == '/splash' || location == '/login') {
+      if (location == '/splash' || publicAuthRoutes.contains(location)) {
         return role.homeRoute;
       }
 
@@ -77,6 +87,26 @@ GoRouter createAppRouter(
       GoRoute(
         path: '/login',
         builder: (context, state) => LoginScreen(authSession: authSession),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => RegisterScreen(authSession: authSession),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/otp-verification',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          return OtpVerificationScreen(
+            authSession: authSession,
+            phoneNumber: (extra?['phoneNumber'] as String?) ?? '+62',
+            verificationId: extra?['verificationId'] as String?,
+            isPasswordReset: (extra?['isPasswordReset'] as bool?) ?? false,
+          );
+        },
       ),
 
       // Patient landing route (to be expanded by Fida in Fase 2–4).

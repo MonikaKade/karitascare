@@ -8,12 +8,22 @@ class UserSession {
     required this.uid,
     required this.fullName,
     required this.role,
+    this.email,
+    this.phoneNumber,
+    this.noRmRs,
+    this.birthDate,
+    this.gender,
     this.isActive = true,
   });
 
   final String uid;
   final String fullName;
   final UserRole role;
+  final String? email;
+  final String? phoneNumber;
+  final String? noRmRs;
+  final DateTime? birthDate;
+  final String? gender;
   final bool isActive;
 }
 
