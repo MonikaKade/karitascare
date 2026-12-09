@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/auth/user_role.dart';
 import '../../staff/domain/staff_models.dart';
 import '../domain/admin_models.dart';
+import 'firestore_admin_repository.dart';
 
 /// Repository contract so Backend (BE Eva) can swap [MockAdminRepository]
 /// with Firestore & Cloud Functions without changing Admin UI screens.
@@ -211,19 +214,64 @@ class MockAdminRepository implements AdminRepository {
 class AdminController extends ChangeNotifier {
   AdminController({AdminRepository? repository})
     : _repository = repository ?? MockAdminRepository() {
-    _orders = _repository.loadOrders();
-    _packages = _repository.loadPackages();
+    _orders = List<AdminOrder>.from(_repository.loadOrders());
+    _packages = List<AdminServicePackage>.from(_repository.loadPackages());
     _settings = _repository.loadSettings();
-    _promos = _repository.loadPromos();
-    _shifts = _repository.loadShifts();
+    _promos = List<AdminPromo>.from(_repository.loadPromos());
+    _shifts = List<AdminStaffShift>.from(_repository.loadShifts());
+
+    final repo = _repository;
+    if (repo is FirestoreAdminRepository) {
+      _firestoreRepo = repo;
+      _subscriptions.addAll([
+        repo.watchOrders().listen((items) {
+          _orders
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        }),
+        repo.watchPackages().listen((items) {
+          _packages
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        }),
+        repo.watchSettings().listen((next) {
+          _settings = next;
+          notifyListeners();
+        }),
+        repo.watchPromos().listen((items) {
+          _promos
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        }),
+        repo.watchShifts().listen((items) {
+          _shifts
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        }),
+      ]);
+    }
   }
 
   final AdminRepository _repository;
+  FirestoreAdminRepository? _firestoreRepo;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
   late final List<AdminOrder> _orders;
   late final List<AdminServicePackage> _packages;
   late AdminSystemSettings _settings;
   late final List<AdminPromo> _promos;
   late final List<AdminStaffShift> _shifts;
+
+  @override
+  void dispose() {
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
 
   List<AdminOrder> get orders => List.unmodifiable(_orders);
   List<AdminServicePackage> get packages => List.unmodifiable(_packages);
@@ -271,7 +319,7 @@ class AdminController extends ChangeNotifier {
           ? AdminOrderStatus.searchingStaff
           : AdminOrderStatus.cancelled,
     );
-    // TODO(BE-Eva): Update `bookings/{bookingId}` (`is_prescription_verified`, `verified_by_uid`, `status`).
+    _firestoreRepo?.verifyPrescription(bookingId, approved: approved);
     notifyListeners();
   }
 
@@ -280,19 +328,35 @@ class AdminController extends ChangeNotifier {
     if (idx == -1) return;
 
     _orders[idx] = _orders[idx].copyWith(paymentStatus: PaymentStatus.paid);
-    // TODO(BE-Eva): Update `payments/{paymentId}.status = 'paid'` & `bookings/{bookingId}.payment_summary.status`.
+    _firestoreRepo?.verifyQrisPayment(bookingId);
     notifyListeners();
   }
 
-  void assignStaffManually(String bookingId, String staffName) {
+  void assignStaffManually(
+    String bookingId,
+    String staffName, {
+    String? staffUid,
+  }) {
     final idx = _orders.indexWhere((o) => o.bookingId == bookingId);
     if (idx == -1) return;
+
+    final resolvedStaffUid =
+        staffUid ??
+        _shifts
+            .where((s) => s.staffName == staffName)
+            .map((s) => s.staffUid)
+            .firstOrNull ??
+        '';
 
     _orders[idx] = _orders[idx].copyWith(
       assignedStaffName: staffName,
       status: AdminOrderStatus.assigned,
     );
-    // TODO(BE-Eva): Manual override `assigned_staff_uid` & `assigned_staff_name` in Firestore.
+    _firestoreRepo?.assignStaffManually(
+      bookingId: bookingId,
+      staffUid: resolvedStaffUid,
+      staffName: staffName,
+    );
     notifyListeners();
   }
 
@@ -303,22 +367,22 @@ class AdminController extends ChangeNotifier {
     } else {
       _packages[idx] = pkg;
     }
-    // TODO(BE-Eva): Upsert `service_packages/{packageId}` in Firestore.
+    _firestoreRepo?.upsertPackage(pkg);
     notifyListeners();
   }
 
   void togglePackageActive(String packageId) {
     final idx = _packages.indexWhere((p) => p.packageId == packageId);
     if (idx == -1) return;
-    _packages[idx] = _packages[idx].copyWith(
-      isActive: !_packages[idx].isActive,
-    );
+    final nextActive = !_packages[idx].isActive;
+    _packages[idx] = _packages[idx].copyWith(isActive: nextActive);
+    _firestoreRepo?.setPackageActive(packageId, nextActive);
     notifyListeners();
   }
 
   void updateSettings(AdminSystemSettings next) {
     _settings = next;
-    // TODO(BE-Eva): Update `system_settings/global_config` in Firestore.
+    _firestoreRepo?.updateSettings(next);
     notifyListeners();
   }
 
@@ -329,27 +393,31 @@ class AdminController extends ChangeNotifier {
     } else {
       _promos[idx] = promo;
     }
-    // TODO(BE-Eva): Upsert `promos/{promoId}` in Firestore.
+    _firestoreRepo?.upsertPromo(promo);
     notifyListeners();
   }
 
   void togglePromoActive(String promoId) {
     final idx = _promos.indexWhere((p) => p.promoId == promoId);
     if (idx == -1) return;
-    _promos[idx] = _promos[idx].copyWith(isActive: !_promos[idx].isActive);
+    final nextActive = !_promos[idx].isActive;
+    _promos[idx] = _promos[idx].copyWith(isActive: nextActive);
+    _firestoreRepo?.setPromoActive(promoId, nextActive);
     notifyListeners();
   }
 
   void addShift(AdminStaffShift shift) {
     _shifts.add(shift);
-    // TODO(BE-Eva): Create `staff_shifts/{shiftId}` in Firestore.
+    _firestoreRepo?.createShift(shift);
     notifyListeners();
   }
 
   void toggleShiftActive(String shiftId) {
     final idx = _shifts.indexWhere((s) => s.shiftId == shiftId);
     if (idx == -1) return;
-    _shifts[idx] = _shifts[idx].copyWith(isActive: !_shifts[idx].isActive);
+    final nextActive = !_shifts[idx].isActive;
+    _shifts[idx] = _shifts[idx].copyWith(isActive: nextActive);
+    _firestoreRepo?.setShiftActive(shiftId, nextActive);
     notifyListeners();
   }
 
@@ -372,7 +440,7 @@ class AdminController extends ChangeNotifier {
         _orders[i] = _orders[i].copyWith(isExportedToSimrs: true);
       }
     }
-    // TODO(BE-Eva): Batch update `is_exported_to_simrs = true` in Firestore.
+    _firestoreRepo?.markExportedToSimrs(bookingIds);
     notifyListeners();
   }
 }

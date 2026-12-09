@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../staff/domain/staff_models.dart';
 import '../domain/pharmacy_models.dart';
+import 'firestore_pharmacist_repository.dart';
 
 /// Repository contract so Backend (BE Eva) can swap [MockPharmacistRepository]
 /// with a Firestore implementation without changing UI widgets.
@@ -125,42 +128,46 @@ class MockPharmacistRepository implements PharmacistRepository {
   ];
 
   @override
-  void saveVerifiedBill(String bookingId, List<PharmacyItem> items) {
-    // TODO(BE-Eva): Write `bookings/{bookingId}/pharmacy_items` and update
-    // `pricing.service_subtotal`, `pricing.grand_total`, `is_prescription_verified = true`,
-    // `status = 'waiting_payment'`.
-  }
+  void saveVerifiedBill(String bookingId, List<PharmacyItem> items) {}
 
   @override
-  void rejectOrder(String bookingId, String reason) {
-    // TODO(BE-Eva): Update `bookings/{bookingId}.status = 'cancelled'` and notify patient via FCM.
-  }
+  void rejectOrder(String bookingId, String reason) {}
 
   @override
-  void triggerCourierAutoMatch(String bookingId) {
-    // TODO(BE-Eva): Call Cloud Function `autoAssignCourier` to assign available RS courier.
-  }
+  void triggerCourierAutoMatch(String bookingId) {}
 
   @override
-  void advanceCourierStatus(String bookingId) {
-    // TODO(BE-Eva): Update `bookings/{bookingId}.status` ('on_the_way' -> 'completed').
-  }
+  void advanceCourierStatus(String bookingId) {}
 
   @override
-  void confirmCourierCod(String bookingId) {
-    // TODO(BE-Eva): Update `payments/{paymentId}.status = 'paid'` & `collected_by_uid`.
-  }
+  void confirmCourierCod(String bookingId) {}
 }
 
 /// Shared state controller for Pharmacist and RS Courier delivery workflows.
 class PharmacistController extends ChangeNotifier {
   PharmacistController({PharmacistRepository? repository})
     : _repository = repository ?? MockPharmacistRepository() {
-    _orders = _repository.loadInitialOrders();
+    _orders = List<PharmacyOrder>.from(_repository.loadInitialOrders());
+    final repo = _repository;
+    if (repo is FirestorePharmacistRepository) {
+      _ordersSub = repo.watchOrders().listen((items) {
+        _orders
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      });
+    }
   }
 
   final PharmacistRepository _repository;
+  StreamSubscription<List<PharmacyOrder>>? _ordersSub;
   late final List<PharmacyOrder> _orders;
+
+  @override
+  void dispose() {
+    _ordersSub?.cancel();
+    super.dispose();
+  }
 
   List<PharmacyOrder> get allOrders => List.unmodifiable(_orders);
 

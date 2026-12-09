@@ -1,0 +1,91 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && userDoc().data.is_active == true;
+    }
+
+    function userRole() {
+      return userDoc().data.role;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userRole() == 'admin';
+    }
+
+    function isBookingStaff(bookingId) {
+      let booking = firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data;
+      return isActiveUser() && (
+        booking.assigned_staff_uid == request.auth.uid ||
+        booking.courier_uid == request.auth.uid ||
+        (userRole() == 'pharmacist' && booking.category_id == 'farmasi')
+      );
+    }
+
+    function isValidAttachmentSize() {
+      return request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    // Resep dokter / surat pengantar (diunggah pasien)
+    match /prescriptions/{patientUid}/{bookingId}/{fileName} {
+      allow create, update: if isActiveUser()
+        && request.auth.uid == patientUid
+        && isValidAttachmentSize();
+      allow read: if isActiveUser() && (
+        request.auth.uid == patientUid ||
+        isAdmin() ||
+        isBookingStaff(bookingId)
+      );
+    }
+
+    // Bukti pembayaran QRIS (diunggah pasien)
+    match /payment_proofs/{patientUid}/{bookingId}/{fileName} {
+      allow create, update: if isActiveUser()
+        && request.auth.uid == patientUid
+        && isValidAttachmentSize();
+      allow read: if isActiveUser() && (
+        request.auth.uid == patientUid ||
+        isAdmin()
+      );
+    }
+
+    // Hasil pemeriksaan laboratorium (diunggah Analis Lab / Admin)
+    match /lab_results/{patientUid}/{bookingId}/{fileName} {
+      allow create, update: if isActiveUser()
+        && (isAdmin() || (userRole() == 'lab_analyst' && isBookingStaff(bookingId)))
+        && isValidAttachmentSize();
+      allow read: if isActiveUser() && (
+        request.auth.uid == patientUid ||
+        isAdmin() ||
+        isBookingStaff(bookingId)
+      );
+    }
+
+    // Dokumentasi klinis tindakan (diunggah Perawat / Fisioterapis / Admin)
+    match /clinical_attachments/{patientUid}/{bookingId}/{fileName} {
+      allow create, update: if isActiveUser()
+        && (isAdmin() || ((userRole() == 'nurse' || userRole() == 'physiotherapist') && isBookingStaff(bookingId)))
+        && isValidAttachmentSize();
+      allow read: if isActiveUser() && (
+        request.auth.uid == patientUid ||
+        isAdmin() ||
+        isBookingStaff(bookingId)
+      );
+    }
+
+    // Aset publik sistem (QRIS RS & ikon kategori)
+    match /system_assets/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}

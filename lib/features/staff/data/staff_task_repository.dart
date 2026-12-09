@@ -1,24 +1,54 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/auth/user_role.dart';
 import '../domain/staff_models.dart';
+import 'firestore_staff_task_repository.dart';
 
 /// Holds field staff availability, shifts, and assigned visit tasks.
-///
-/// TODO(BE-Eva): Replace in-memory mock data with Firestore streams from:
-/// - `users/{uid}` (`availability_status`)
-/// - `staff_shifts` (`where staff_uid == uid`)
-/// - `bookings` (`where assigned_staff_uid == uid`)
-/// - `payments` & `medical_records` writes.
 class StaffTaskController extends ChangeNotifier {
-  StaffTaskController()
-    : _availability = StaffAvailability.available,
-      _shifts = _initialShifts,
-      _tasks = _initialTasks;
+  StaffTaskController({FirestoreStaffTaskRepository? firestoreRepository})
+    : _firestoreRepo = firestoreRepository,
+      _availability = StaffAvailability.available,
+      _shifts = firestoreRepository == null ? _initialShifts : <StaffShift>[],
+      _tasks = firestoreRepository == null ? _initialTasks : <StaffVisitTask>[] {
+    final repo = _firestoreRepo;
+    if (repo != null) {
+      _subscriptions.addAll([
+        repo.watchAvailability().listen((next) {
+          _availability = next;
+          notifyListeners();
+        }),
+        repo.watchMyShifts().listen((items) {
+          _shifts
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        }),
+        repo.watchAssignedTasks().listen((items) {
+          _tasks
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        }),
+      ]);
+    }
+  }
 
+  final FirestoreStaffTaskRepository? _firestoreRepo;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
   StaffAvailability _availability;
   final List<StaffShift> _shifts;
   final List<StaffVisitTask> _tasks;
+
+  @override
+  void dispose() {
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
 
   StaffAvailability get availability => _availability;
   List<StaffShift> get shifts => List.unmodifiable(_shifts);
@@ -45,7 +75,7 @@ class StaffTaskController extends ChangeNotifier {
   void setAvailability(StaffAvailability next) {
     if (_availability == next) return;
     _availability = next;
-    // TODO(BE-Eva): Update `users/{uid}.availability_status` in Firestore.
+    _firestoreRepo?.setAvailability(next);
     notifyListeners();
   }
 
@@ -62,7 +92,7 @@ class StaffTaskController extends ChangeNotifier {
     };
 
     _tasks[index] = current.copyWith(status: nextStatus);
-    // TODO(BE-Eva): Update `bookings/{bookingId}.status` & `updated_at` in Firestore.
+    _firestoreRepo?.updateTaskStatus(bookingId, nextStatus);
     notifyListeners();
   }
 
@@ -71,8 +101,7 @@ class StaffTaskController extends ChangeNotifier {
     if (index == -1) return;
 
     _tasks[index] = _tasks[index].copyWith(paymentStatus: PaymentStatus.paid);
-    // TODO(BE-Eva): Update `payments/{paymentId}` (`status: 'paid'`, `collected_by_uid`, `paid_at`)
-    // and `bookings/{bookingId}.payment_summary.status = 'paid'`.
+    _firestoreRepo?.confirmCodPayment(bookingId);
     notifyListeners();
   }
 
@@ -81,8 +110,7 @@ class StaffTaskController extends ChangeNotifier {
     if (index == -1) return;
 
     _tasks[index] = _tasks[index].copyWith(medicalRecord: record);
-    // TODO(BE-Eva): Upload attachments to Firebase Storage (`/clinical_attachments/` or `/lab_results/`)
-    // and create document in `medical_records/{recordId}`.
+    _firestoreRepo?.submitMedicalRecord(bookingId, record);
     notifyListeners();
   }
 

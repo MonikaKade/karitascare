@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/auth/user_role.dart';
 import '../../../core/theme/app_colors.dart';
@@ -120,16 +121,23 @@ class StaffTaskDetailScreen extends StatelessWidget {
                         ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
-                        onPressed: () {
-                          // TODO(BE-Eva / FE-Zalfa): Launch Google Maps via url_launcher
-                          // `https://www.google.com/maps/search/?api=1&query=${task.latitude},${task.longitude}`
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Membuka peta ke koordinat ${task.latitude}, ${task.longitude}',
-                              ),
-                            ),
+                        onPressed: () async {
+                          final uri = Uri.parse(
+                            'https://www.google.com/maps/search/?api=1&query=${task.latitude},${task.longitude}',
                           );
+                          final launched = await launchUrl(
+                            uri,
+                            mode: LaunchMode.externalApplication,
+                          );
+                          if (!launched && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Tidak dapat membuka aplikasi Google Maps.',
+                                ),
+                              ),
+                            );
+                          }
                         },
                         icon: const Icon(Icons.map_outlined),
                         label: const Text('Buka di Peta / Maps'),

@@ -1,4 +1,6 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/auth/user_role.dart';
 import '../../../core/theme/app_colors.dart';
@@ -73,6 +75,21 @@ class _MedicalRecordFormSheetState extends State<MedicalRecordFormSheet> {
     _spo2Controller.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickAttachment() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: _isLabAnalyst ? FileType.custom : FileType.image,
+        allowedExtensions: _isLabAnalyst ? const ['pdf', 'jpg', 'jpeg', 'png'] : null,
+      );
+      final path = result.singleOrNull?.path ?? result.singleOrNull?.name;
+      if (path != null && mounted) {
+        setState(() => _attachments.add(path));
+      }
+    } on MissingPluginException {
+      _addMockAttachment();
+    }
   }
 
   void _addMockAttachment() {
@@ -210,9 +227,8 @@ class _MedicalRecordFormSheetState extends State<MedicalRecordFormSheet> {
               ),
               const SizedBox(height: 16),
 
-              // Attachment box (TODO(BE-Eva): connect image_picker / file_picker & Firebase Storage)
               OutlinedButton.icon(
-                onPressed: _addMockAttachment,
+                onPressed: _pickAttachment,
                 icon: Icon(
                   _isLabAnalyst
                       ? Icons.upload_file_rounded
