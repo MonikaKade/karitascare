@@ -1,7 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/data/admin_repository.dart';
+import '../../features/admin/presentation/admin_dashboard_screen.dart';
+import '../../features/admin/presentation/admin_master_data_screen.dart';
+import '../../features/admin/presentation/admin_order_detail_screen.dart';
+import '../../features/admin/presentation/admin_orders_screen.dart';
+import '../../features/admin/presentation/admin_packages_screen.dart';
+import '../../features/admin/presentation/admin_promos_screen.dart';
+import '../../features/admin/presentation/admin_reports_screen.dart';
+import '../../features/admin/presentation/admin_settings_screen.dart';
 import '../../features/admin/presentation/admin_shell.dart';
+import '../../features/admin/presentation/admin_shifts_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/pharmacist/data/pharmacist_repository.dart';
@@ -27,9 +37,11 @@ GoRouter createAppRouter(
   AuthSessionNotifier authSession, {
   StaffTaskController? staffTaskController,
   PharmacistController? pharmacistController,
+  AdminController? adminController,
 }) {
   final staffController = staffTaskController ?? StaffTaskController();
   final pharmacyController = pharmacistController ?? PharmacistController();
+  final admController = adminController ?? AdminController();
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: authSession,
@@ -207,12 +219,9 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: '/admin/dashboard',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Dashboard Admin',
-                  subtitle: 'Ringkasan operasional harian & verifikasi dokumen/QRIS.',
-                  icon: Icons.dashboard_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
+                builder: (context, state) => AdminDashboardScreen(
+                  authSession: authSession,
+                  controller: admController,
                 ),
               ),
             ],
@@ -221,13 +230,17 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: '/admin/orders',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Monitoring Pesanan',
-                  subtitle: 'Daftar seluruh pesanan Home Care real-time.',
-                  icon: Icons.list_alt_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) =>
+                    AdminOrdersScreen(controller: admController),
+                routes: [
+                  GoRoute(
+                    path: ':bookingId',
+                    builder: (context, state) => AdminOrderDetailScreen(
+                      bookingId: state.pathParameters['bookingId']!,
+                      controller: admController,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -235,13 +248,29 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: '/admin/master-data',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Kelola Data',
-                  subtitle: 'Paket layanan, tarif ongkir/km, promo, dan jadwal shift.',
-                  icon: Icons.tune_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) => const AdminMasterDataScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'packages',
+                    builder: (context, state) =>
+                        AdminPackagesScreen(controller: admController),
+                  ),
+                  GoRoute(
+                    path: 'settings',
+                    builder: (context, state) =>
+                        AdminSettingsScreen(controller: admController),
+                  ),
+                  GoRoute(
+                    path: 'promos',
+                    builder: (context, state) =>
+                        AdminPromosScreen(controller: admController),
+                  ),
+                  GoRoute(
+                    path: 'shifts',
+                    builder: (context, state) =>
+                        AdminShiftsScreen(controller: admController),
+                  ),
+                ],
               ),
             ],
           ),
@@ -249,13 +278,8 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: '/admin/reports',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Laporan SIMRS',
-                  subtitle: 'Ekspor rekapitulasi tindakan & hasil lab ke CSV/PDF.',
-                  icon: Icons.file_download_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) =>
+                    AdminReportsScreen(controller: admController),
               ),
             ],
           ),

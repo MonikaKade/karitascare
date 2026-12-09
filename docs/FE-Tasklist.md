@@ -25,7 +25,7 @@
 | Fase 4 | Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien | **Fida** | Belum Dimulai |
 | Fase 5 | Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 6 | Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
-| Fase 7 | Dashboard Admin Home Care & Export Laporan SIMRS | **Zalfa** | Belum Dimulai |
+| Fase 7 | Dashboard Admin Home Care & Export Laporan SIMRS | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Belum Dimulai |
 
 ---
@@ -175,27 +175,33 @@
 > **PIC:** **Zalfa**
 
 ### 7.1. Ringkasan Operasional & Monitoring Pesanan
-- [ ] Layar Dashboard Admin: statistik harian/bulanan (total pesanan per 4 pilar layanan, pendapatan, pesanan aktif).
-- [ ] Layar Monitoring Semua Pesanan Real-Time (filter berdasarkan status, kategori layanan, tanggal, dan petugas).
-- [ ] Layar **Verifikasi Dokumen Medis & Pembayaran QRIS**:
-  - [ ] Tinjau & setujui/tolak foto resep atau surat pengantar dokter.
-  - [ ] Tinjau bukti bayar QRIS dan konfirmasi status lunas (`paid`).
-  - [ ] Opsi penugasan manual petugas (*manual override*) jika auto-matching membutuhkan penyesuaian.
+- [x] Layar Dashboard Admin: statistik harian/bulanan (total pesanan per 4 pilar layanan, pendapatan, pesanan aktif).
+- [x] Layar Monitoring Semua Pesanan Real-Time (filter berdasarkan status, kategori layanan, tanggal, dan petugas).
+- [x] Layar **Verifikasi Dokumen Medis & Pembayaran QRIS**:
+  - [x] Tinjau & setujui/tolak foto resep atau surat pengantar dokter.
+  - [x] Tinjau bukti bayar QRIS dan konfirmasi status lunas (`paid`).
+  - [x] Opsi penugasan manual petugas (*manual override*) jika auto-matching membutuhkan penyesuaian.
 
 ### 7.2. Manajemen Master Data, Shift & Pengaturan Sistem
-- [ ] Layar Kelola **Katalog Layanan & Paket** (`service_categories` & `service_packages`: tambah/edit paket, harga dasar, `simrs_service_code`, toggle `requires_prescription` & `is_active`).
-- [ ] Layar Kelola **Pengaturan Sistem** (`system_settings`):
-  - [ ] Ubah **Tarif Ongkir Farmasi per Km** (`pharmacy_rate_per_km`).
-  - [ ] Atur **Batas Radius Layanan Tambolaka** (`max_service_radius_km`) & titik koordinat RS.
-  - [ ] Kelola gambar QRIS RS & nomor kontak darurat/info.
-- [ ] Layar Kelola **Promo & Voucher Diskon** (`promos`: buat/edit kode promo, tipe diskon `%` atau nominal, min. transaksi, kuota, periode berlaku).
-- [ ] Layar Kelola **Akun & Jadwal Shift Petugas** (`users` internal & `staff_shifts`: atur hari dan jam shift per petugas).
+- [x] Layar Kelola **Katalog Layanan & Paket** (`service_categories` & `service_packages`: tambah/edit paket, harga dasar, `simrs_service_code`, toggle `requires_prescription` & `is_active`).
+- [x] Layar Kelola **Pengaturan Sistem** (`system_settings`):
+  - [x] Ubah **Tarif Ongkir Farmasi per Km** (`pharmacy_rate_per_km`).
+  - [x] Atur **Batas Radius Layanan Tambolaka** (`max_service_radius_km`) & titik koordinat RS.
+  - [x] Kelola gambar QRIS RS & nomor kontak darurat/info.
+- [x] Layar Kelola **Promo & Voucher Diskon** (`promos`: buat/edit kode promo, tipe diskon `%` atau nominal, min. transaksi, kuota, periode berlaku).
+- [x] Layar Kelola **Akun & Jadwal Shift Petugas** (`users` internal & `staff_shifts`: atur hari dan jam shift per petugas).
 
 ### 7.3. Export Laporan SIMRS-Ready
-- [ ] Layar **Laporan & Ekspor Data SIMRS**:
-  - [ ] Filter rentang tanggal, kategori layanan, dan status ekspor (`is_exported_to_simrs`).
-  - [ ] Pratinjau tabel rekapitulasi kunjungan, tindakan medis (`simrs_service_code`, `no_rm_rs`), dan hasil lab.
-  - [ ] Tombol **Export ke CSV** dan **Export ke PDF** serta penandaan data sudah diekspor.
+- [x] Layar **Laporan & Ekspor Data SIMRS**:
+  - [x] Filter rentang tanggal, kategori layanan, dan status ekspor (`is_exported_to_simrs`).
+  - [x] Pratinjau tabel rekapitulasi kunjungan, tindakan medis (`simrs_service_code`, `no_rm_rs`), dan hasil lab.
+  - [x] Tombol **Export ke CSV** dan **Export ke PDF** serta penandaan data sudah diekspor.
+
+> **Catatan Penyesuaian Saat Integrasi Backend (BE Eva):**
+> 1. **Repository Interface (`lib/features/admin/data/admin_repository.dart`):** Buat implementasi `FirestoreAdminRepository` dari kontrak `AdminRepository` tanpa mengubah UI di `lib/features/admin/presentation/`.
+> 2. **Verifikasi & Override (`AdminController`):** Hubungkan `verifyPrescription`, `verifyQrisPayment`, dan `assignStaffManually` ke update Firestore `bookings` & `payments` (serta trigger FCM).
+> 3. **CRUD Master Data:** Sambungkan `savePackage`/`togglePackageActive` ke `service_packages`, `updateSettings` ke `system_settings/global_config`, `savePromo`/`togglePromoActive` ke `promos`, dan `addShift`/`toggleShiftActive` ke `staff_shifts`.
+> 4. **Export SIMRS (`admin_reports_screen.dart`):** Sambungkan `generateCsvExport` / PDF generator ke package `share_plus` / `pdf` + `printing` untuk mengunduh file asli, lalu jalankan batch update `markExportedToSimrs` ke Firestore.
 
 ---
 

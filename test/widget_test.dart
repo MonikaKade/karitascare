@@ -208,27 +208,71 @@ void main() {
     expect(find.text('Obat Diterima (Selesai)'), findsOneWidget);
   });
 
-  testWidgets('Admin role routes to AdminShell and supports sign out', (
-    tester,
-  ) async {
-    final session = AuthSessionNotifier()..signInAsDemo(UserRole.admin);
-    await tester.pumpWidget(KaritasCareApp(authSession: session));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Admin can verify prescription & QRIS, edit settings, export SIMRS, and sign out',
+    (tester) async {
+      final session = AuthSessionNotifier()..signInAsDemo(UserRole.admin);
+      await tester.pumpWidget(KaritasCareApp(authSession: session));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Dashboard Admin'), findsWidgets);
-    expect(find.text('Pesanan'), findsOneWidget);
-    expect(find.text('Kelola Data'), findsOneWidget);
-    expect(find.text('Laporan SIMRS'), findsOneWidget);
+      expect(find.text('Dashboard Admin'), findsOneWidget);
+      expect(find.text('Ringkasan Operasional'), findsOneWidget);
 
-    await tester.tap(find.text('Laporan SIMRS'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Ekspor rekapitulasi tindakan & hasil lab ke CSV/PDF.'),
-      findsOneWidget,
-    );
+      // Open verification item from Dashboard
+      await tester.scrollUntilVisible(
+        find.text('Perawatan Luka • Ibu Maria Lende'),
+        200,
+      );
+      await tester.tap(find.text('Perawatan Luka • Ibu Maria Lende'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Keluar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Masuk ke KaritasCare'), findsOneWidget);
-  });
+      await tester.tap(find.text('Setujui Dokumen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Konfirmasi Pembayaran QRIS Lunas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Konfirmasi Pembayaran QRIS Lunas'), findsNothing);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Open Kelola Data -> Tarif Ongkir/Km
+      await tester.tap(find.text('Kelola Data'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tarif Ongkir/Km & Radius Layanan'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Tarif Ongkir Farmasi per Km (Rp)'),
+        '3500',
+      );
+      await tester.scrollUntilVisible(
+        find.text('Simpan Pengaturan Sistem'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Simpan Pengaturan Sistem'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pengaturan sistem berhasil disimpan.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Open Laporan SIMRS and export CSV
+      await tester.tap(find.text('Laporan SIMRS'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export CSV'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ekspor SIMRS (CSV) Berhasil'), findsOneWidget);
+      await tester.tap(find.text('Tutup'));
+      await tester.pumpAndSettle();
+
+      // Return to Dashboard and sign out
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Keluar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Masuk ke KaritasCare'), findsOneWidget);
+    },
+  );
 }

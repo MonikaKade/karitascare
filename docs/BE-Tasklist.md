@@ -174,6 +174,9 @@
 - [ ] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`).
 - [ ] Service batch update `is_exported_to_simrs = true` pada `bookings` setelah laporan berhasil diekspor Admin.
 
+> **Kontrak FE yang Sudah Tersedia untuk Fase 6 (FE Zalfa):**
+> - **Admin Repository (`lib/features/admin/data/admin_repository.dart`):** Buat implementasi `FirestoreAdminRepository` dari kontrak `AdminRepository` dan sambungkan seluruh `TODO(BE-Eva)` pada `AdminController` (`bookings`, `payments`, `service_packages`, `system_settings/global_config`, `promos`, `staff_shifts`, serta batch update `is_exported_to_simrs`).
+
 ---
 
 ## Fase 7: Firestore Security Rules, Storage Rules, Composite Indexes & Pengujian

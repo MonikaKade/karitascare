@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/auth/user_role.dart';
+import '../../../core/theme/app_colors.dart';
+import '../data/admin_repository.dart';
+import '../domain/admin_models.dart';
+
+/// Manage internal staff accounts and weekly shifts (`staff_shifts`).
+class AdminShiftsScreen extends StatelessWidget {
+  const AdminShiftsScreen({super.key, required this.controller});
+
+  final AdminController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final shifts = controller.shifts;
+        return Scaffold(
+          appBar: AppBar(title: const Text('Kelola Jadwal Shift Petugas')),
+          floatingActionButton: FloatingActionButton.extended(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.white,
+            onPressed: () => _showAddShiftDialog(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Tambah Shift'),
+          ),
+          body: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+            itemCount: shifts.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final shift = shifts[index];
+              return Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(16),
+                  title: Text(
+                    shift.staffName,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '${shift.staffRole.displayName} • ${shift.dayName} (${shift.startTime}–${shift.endTime})',
+                  ),
+                  trailing: Switch(
+                    value: shift.isActive,
+                    activeThumbColor: AppColors.primary,
+                    onChanged: (_) =>
+                        controller.toggleShiftActive(shift.shiftId),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showAddShiftDialog(BuildContext context) async {
+    final shift = await showDialog<AdminStaffShift>(
+      context: context,
+      builder: (context) => const _AddShiftDialog(),
+    );
+    if (shift != null) {
+      controller.addShift(shift);
+    }
+  }
+}
+
+class _AddShiftDialog extends StatefulWidget {
+  const _AddShiftDialog();
+
+  @override
+  State<_AddShiftDialog> createState() => _AddShiftDialogState();
+}
+
+class _AddShiftDialogState extends State<_AddShiftDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  UserRole _role = UserRole.nurse;
+  int _dayOfWeek = 1;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tambah Jadwal Shift'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Nama Petugas'),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<UserRole>(
+              initialValue: _role,
+              decoration: const InputDecoration(labelText: 'Peran Petugas'),
+              items: const [
+                UserRole.nurse,
+                UserRole.physiotherapist,
+                UserRole.labAnalyst,
+                UserRole.pharmacist,
+                UserRole.courier,
+              ]
+                  .map(
+                    (r) => DropdownMenuItem(value: r, child: Text(r.displayName)),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _role = val);
+              },
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int>(
+              initialValue: _dayOfWeek,
+              decoration: const InputDecoration(labelText: 'Hari'),
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('Senin')),
+                DropdownMenuItem(value: 2, child: Text('Selasa')),
+                DropdownMenuItem(value: 3, child: Text('Rabu')),
+                DropdownMenuItem(value: 4, child: Text('Kamis')),
+                DropdownMenuItem(value: 5, child: Text('Jumat')),
+                DropdownMenuItem(value: 6, child: Text('Sabtu')),
+                DropdownMenuItem(value: 7, child: Text('Minggu')),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _dayOfWeek = val);
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.of(context).pop(
+              AdminStaffShift(
+                shiftId: 'sh-${DateTime.now().millisecondsSinceEpoch}',
+                staffUid: 'staff-${DateTime.now().millisecondsSinceEpoch}',
+                staffName: _nameCtrl.text.trim(),
+                staffRole: _role,
+                dayOfWeek: _dayOfWeek,
+                startTime: '08:00',
+                endTime: '16:00',
+              ),
+            );
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
