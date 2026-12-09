@@ -26,7 +26,7 @@
 | Fase 5 | Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 6 | Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 7 | Dashboard Admin Home Care & Export Laporan SIMRS | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
-| Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Belum Dimulai |
+| Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Sedang Berjalan (Polish & UAT Lokal Zalfa Selesai) |
 
 ---
 
@@ -208,10 +208,10 @@
 ## Fase 8: Integrasi End-to-End, Polish UI/UX & Pengujian
 > **PIC:** **Fida** (Sisi Pasien) & **Zalfa** (Sisi Petugas & Admin)
 
-- [ ] Integrasi penuh seluruh stream real-time Firestore & penanganan *loading/error/empty state* di semua layar *(Fida & Zalfa)*.
-- [ ] Pengujian alur *Push Notification (FCM)* dan deep-link notifikasi ke halaman detail pesanan *(Fida & Zalfa)*.
-- [ ] Pengujian responsivitas UI di berbagai ukuran layar Android & iOS *(Fida & Zalfa)*.
+- [ ] Integrasi penuh seluruh stream real-time Firestore & penanganan *loading/error/empty state* di semua layar *(Fida & Zalfa — komponen `EmptyStateView` & filter kategori/4-pilar Admin sudah selesai oleh Zalfa; menunggu stream Firestore BE Eva)*.
+- [ ] Pengujian alur *Push Notification (FCM)* dan deep-link notifikasi ke halaman detail pesanan *(Fida & Zalfa — menunggu FCM BE Eva & Rinanta)*.
+- [x] Pengujian responsivitas UI di berbagai ukuran layar Android & iOS *(Zalfa: diuji & bebas overflow pada viewport `390x844` di `test/zalfa_e2e_uat_test.dart`; Fida menyusul untuk sisi Pasien)*.
 - [ ] Uji coba skenario lengkap (End-to-End UAT):
-  - [ ] Alur A: Booking Keperawatan / Fisioterapi / Home Lab → Verifikasi → Auto-Matching → Kunjungan → Catatan Medis/Hasil Lab → Selesai *(Fida & Zalfa)*.
-  - [ ] Alur B: Booking Home Farmasi → Input Harga Obat → Ongkir Otomatis → Pembayaran → Auto-Matching Kurir → Obat Diterima *(Fida & Zalfa)*.
-  - [ ] Tombol Emergency 24 Jam & Export Laporan SIMRS *(Fida & Zalfa)*.
+  - [x] Alur A (Sisi Petugas & Admin — Mock): Verifikasi → Kunjungan Perawat/Fisioterapis/Analis Lab → Catatan Medis/Hasil Lab → Selesai *(Zalfa)*; *(integrasi dari sisi Pasien Fida menyusul)*.
+  - [x] Alur B (Sisi Farmasi & Kurir — Mock): Input Harga Obat → Siap Kirim → Kurir RS → COD → Obat Diterima *(Zalfa)*; *(integrasi dari sisi Pasien Fida menyusul)*.
+  - [x] Export Laporan SIMRS (CSV/PDF & `is_exported_to_simrs`) *(Zalfa)*; *(Tombol Emergency 24 Jam sisi Pasien menyusul oleh Fida)*.

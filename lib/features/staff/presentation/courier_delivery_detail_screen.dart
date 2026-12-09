@@ -116,9 +116,12 @@ class CourierDeliveryDetailScreen extends StatelessWidget {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                '${item.itemName} (${item.quantity} ${item.unit})',
+                              Expanded(
+                                child: Text(
+                                  '${item.itemName} (${item.quantity} ${item.unit})',
+                                ),
                               ),
+                              const SizedBox(width: 8),
                               Text('Rp ${_formatRupiah(item.subtotal)}'),
                             ],
                           ),
@@ -127,10 +130,13 @@ class CourierDeliveryDetailScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Total Tagihan (termasuk ongkir)',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                          const Expanded(
+                            child: Text(
+                              'Total Tagihan (termasuk ongkir)',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             'Rp ${_formatRupiah(order.grandTotal)}',
                             style: const TextStyle(

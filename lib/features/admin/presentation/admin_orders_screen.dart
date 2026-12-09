@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/empty_state_view.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../data/admin_repository.dart';
 import '../domain/admin_models.dart';
@@ -19,6 +20,7 @@ class AdminOrdersScreen extends StatefulWidget {
 class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
   String _query = '';
   AdminOrderStatus? _statusFilter;
+  String? _categoryFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -28,12 +30,14 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
         final filtered = widget.controller.orders.where((o) {
           final matchesStatus =
               _statusFilter == null || o.status == _statusFilter;
+          final matchesCategory =
+              _categoryFilter == null || o.categoryId == _categoryFilter;
           final q = _query.trim().toLowerCase();
           final matchesQuery =
               q.isEmpty ||
               o.bookingNumber.toLowerCase().contains(q) ||
               o.patientName.toLowerCase().contains(q);
-          return matchesStatus && matchesQuery;
+          return matchesStatus && matchesCategory && matchesQuery;
         }).toList();
 
         return Scaffold(
@@ -82,9 +86,35 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                   ],
                 ),
               ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Row(
+                  children: [
+                    for (final entry in const [
+                      (null, 'Semua Layanan'),
+                      ('keperawatan', 'Keperawatan'),
+                      ('fisioterapi', 'Fisioterapi'),
+                      ('farmasi', 'Farmasi'),
+                      ('lab', 'Home Lab'),
+                    ]) ...[
+                      _StatusFilterChip(
+                        label: entry.$2,
+                        selected: _categoryFilter == entry.$1,
+                        onTap: () => setState(() => _categoryFilter = entry.$1),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
+              ),
               Expanded(
                 child: filtered.isEmpty
-                    ? const Center(child: Text('Tidak ada pesanan ditemukan.'))
+                    ? const EmptyStateView(
+                        icon: Icons.search_off_rounded,
+                        title: 'Tidak ada pesanan ditemukan',
+                        subtitle: 'Ubah kata kunci pencarian atau filter status/layanan.',
+                      )
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
                         itemCount: filtered.length,

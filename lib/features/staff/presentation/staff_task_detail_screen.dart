@@ -151,12 +151,15 @@ class StaffTaskDetailScreen extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              task.assignedRole == UserRole.labAnalyst
-                                  ? 'Hasil Lab Terunggah'
-                                  : 'Catatan Tindakan Tersimpan',
-                              style: Theme.of(context).textTheme.titleMedium,
+                            Expanded(
+                              child: Text(
+                                task.assignedRole == UserRole.labAnalyst
+                                    ? 'Hasil Lab Terunggah'
+                                    : 'Catatan Tindakan Tersimpan',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
+                            const SizedBox(width: 8),
                             const StatusBadge(
                               label: 'Tersimpan',
                               tone: BadgeTone.success,

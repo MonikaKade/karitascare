@@ -245,19 +245,26 @@ class _SummaryBox extends StatelessWidget {
               child: Icon(icon, color: AppColors.primary),
             ),
             const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
                   ),
-                ),
-                Text(label, style: Theme.of(context).textTheme.bodySmall),
-              ],
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -296,10 +303,14 @@ class _VisitTaskCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    task.bookingNumber,
-                    style: Theme.of(context).textTheme.bodySmall,
+                  Expanded(
+                    child: Text(
+                      task.bookingNumber,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   StatusBadge(
                     label: task.status.labelForRole(task.assignedRole),
                     tone: badgeTone,
@@ -337,13 +348,16 @@ class _VisitTaskCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  StatusBadge(
-                    label:
-                        '${task.paymentMethod.label} • ${task.paymentStatus.label}',
-                    tone: task.paymentStatus == PaymentStatus.paid
-                        ? BadgeTone.success
-                        : BadgeTone.pending,
+                  Flexible(
+                    child: StatusBadge(
+                      label:
+                          '${task.paymentMethod.label} • ${task.paymentStatus.label}',
+                      tone: task.paymentStatus == PaymentStatus.paid
+                          ? BadgeTone.success
+                          : BadgeTone.pending,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   const Icon(
                     Icons.chevron_right_rounded,
                     color: AppColors.primary,
@@ -378,10 +392,14 @@ class _CourierDeliveryCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    order.bookingNumber,
-                    style: Theme.of(context).textTheme.bodySmall,
+                  Expanded(
+                    child: Text(
+                      order.bookingNumber,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   StatusBadge(
                     label: order.status.label,
                     tone: BadgeTone.warning,
@@ -402,13 +420,16 @@ class _CourierDeliveryCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  StatusBadge(
-                    label:
-                        '${order.paymentMethod.label} • ${order.paymentStatus.label}',
-                    tone: order.paymentStatus == PaymentStatus.paid
-                        ? BadgeTone.success
-                        : BadgeTone.pending,
+                  Flexible(
+                    child: StatusBadge(
+                      label:
+                          '${order.paymentMethod.label} • ${order.paymentStatus.label}',
+                      tone: order.paymentStatus == PaymentStatus.paid
+                          ? BadgeTone.success
+                          : BadgeTone.pending,
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   const Icon(
                     Icons.chevron_right_rounded,
                     color: AppColors.primary,

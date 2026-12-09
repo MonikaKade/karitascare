@@ -79,12 +79,16 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        '${row.bookingNumber} • ${row.simrsServiceCode}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
+                                      Expanded(
+                                        child: Text(
+                                          '${row.bookingNumber} • ${row.simrsServiceCode}',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
                                       ),
+                                      const SizedBox(width: 8),
                                       StatusBadge(
                                         label: row.isExportedToSimrs
                                             ? 'Sudah Ekspor'

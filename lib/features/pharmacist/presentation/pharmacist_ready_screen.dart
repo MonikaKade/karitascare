@@ -43,10 +43,16 @@ class PharmacistReadyScreen extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  order.bookingNumber,
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                Expanded(
+                                  child: Text(
+                                    order.bookingNumber,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 StatusBadge(
                                   label: order.status.label,
                                   tone: canDispatch

@@ -93,6 +93,46 @@ class AdminDashboardScreen extends StatelessWidget {
               const SizedBox(height: 20),
 
               Text(
+                'Pesanan per 4 Pilar Layanan',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 10),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      _PillarRow(
+                        label: 'Home Care Keperawatan',
+                        count: controller.orders
+                            .where((o) => o.categoryId == 'keperawatan')
+                            .length,
+                      ),
+                      _PillarRow(
+                        label: 'Home Fisioterapi',
+                        count: controller.orders
+                            .where((o) => o.categoryId == 'fisioterapi')
+                            .length,
+                      ),
+                      _PillarRow(
+                        label: 'Home Farmasi',
+                        count: controller.orders
+                            .where((o) => o.categoryId == 'farmasi')
+                            .length,
+                      ),
+                      _PillarRow(
+                        label: 'Home Lab',
+                        count: controller.orders
+                            .where((o) => o.categoryId == 'lab')
+                            .length,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              Text(
                 'Antrean Verifikasi Dokumen & QRIS',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
@@ -198,6 +238,34 @@ class _KpiCard extends StatelessWidget {
             Text(label, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PillarRow extends StatelessWidget {
+  const _PillarRow({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(child: Text(label)),
+          const SizedBox(width: 8),
+          Text(
+            '$count pesanan',
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
       ),
     );
   }
