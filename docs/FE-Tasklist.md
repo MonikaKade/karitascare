@@ -23,8 +23,8 @@
 | Fase 2 | Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar | **Fida** | Belum Dimulai |
 | Fase 3 | Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien) | **Fida** | Belum Dimulai |
 | Fase 4 | Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien | **Fida** | Belum Dimulai |
-| Fase 5 | Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab) | **Zalfa** | Belum Dimulai |
-| Fase 6 | Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir) | **Zalfa** | Belum Dimulai |
+| Fase 5 | Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
+| Fase 6 | Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 7 | Dashboard Admin Home Care & Export Laporan SIMRS | **Zalfa** | Belum Dimulai |
 | Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Belum Dimulai |
 
@@ -121,22 +121,28 @@
 > **PIC:** **Zalfa**
 
 ### 5.1. Beranda Petugas & Manajemen Ketersediaan
-- [ ] Layar Beranda Petugas (`nurse`, `physiotherapist`, `lab_analyst`) dengan ringkasan jumlah tugas hari ini.
-- [ ] **Toggle Status Ketersediaan** (`Available` / `Busy` / `Offline`) yang mudah diakses di header/beranda.
-- [ ] Layar **Jadwal Shift Petugas** (melihat daftar shift aktif mingguan berdasarkan hari & jam kerja).
+- [x] Layar Beranda Petugas (`nurse`, `physiotherapist`, `lab_analyst`) dengan ringkasan jumlah tugas hari ini.
+- [x] **Toggle Status Ketersediaan** (`Available` / `Busy` / `Offline`) yang mudah diakses di header/beranda.
+- [x] Layar **Jadwal Shift Petugas** (melihat daftar shift aktif mingguan berdasarkan hari & jam kerja).
 
 ### 5.2. Daftar Tugas & Detail Kunjungan Lapangan
-- [ ] Layar Daftar Penugasan (Tab *Tugas Aktif* dan Tab *Riwayat Kunjungan*).
-- [ ] Layar Detail Tugas Kunjungan: data pasien (nama, No. RM jika ada, telepon), keluhan, foto resep/surat pengantar, paket tindakan, alamat lengkap + tombol **Buka di Peta/Maps** untuk navigasi.
-- [ ] Kontrol update status perjalanan/kunjungan bertahap:
-  - [ ] Perawat & Fisioterapis: *Menuju Lokasi (`on_the_way`)* → *Tiba / Tindakan Berlangsung (`in_progress`)* → *Selesai (`completed`)*.
-  - [ ] Analis Lab: *Menuju Lokasi* → *Sampel Diambil & Diproses di Lab RS (`in_progress`)* → *Hasil Terbit (`completed`)*.
-- [ ] Modal/Tombol **Konfirmasi Terima Pembayaran Tunai (COD)** jika metode bayar pasien adalah COD.
+- [x] Layar Daftar Penugasan (Tab *Tugas Aktif* dan Tab *Riwayat Kunjungan*).
+- [x] Layar Detail Tugas Kunjungan: data pasien (nama, No. RM jika ada, telepon), keluhan, foto resep/surat pengantar, paket tindakan, alamat lengkap + tombol **Buka di Peta/Maps** untuk navigasi.
+- [x] Kontrol update status perjalanan/kunjungan bertahap:
+  - [x] Perawat & Fisioterapis: *Menuju Lokasi (`on_the_way`)* → *Tiba / Tindakan Berlangsung (`in_progress`)* → *Selesai (`completed`)*.
+  - [x] Analis Lab: *Menuju Lokasi* → *Sampel Diambil & Diproses di Lab RS (`in_progress`)* → *Hasil Terbit (`completed`)*.
+- [x] Modal/Tombol **Konfirmasi Terima Pembayaran Tunai (COD)** jika metode bayar pasien adalah COD.
 
 ### 5.3. Form Catatan Tindakan Medis & Unggah Hasil Lab
-- [ ] Form **Catatan Asuhan Keperawatan** (khusus `nurse`): input tanda vital (`blood_pressure`, `heart_rate`, `temperature`, `respiratory_rate`, `spo2`), catatan tindakan, dan unggah foto dokumentasi klinis (misal perawatan luka).
-- [ ] Form **Evaluasi & Progres Fisioterapi** (khusus `physiotherapist`): input tanda vital, catatan evaluasi terapi, dan lampiran pendukung.
-- [ ] Form **Unggah Hasil Lab** (khusus `lab_analyst`): unggah file PDF/gambar hasil pemeriksaan laboratorium ke Storage dan input keterangan hasil lab.
+- [x] Form **Catatan Asuhan Keperawatan** (khusus `nurse`): input tanda vital (`blood_pressure`, `heart_rate`, `temperature`, `respiratory_rate`, `spo2`), catatan tindakan, dan unggah foto dokumentasi klinis (misal perawatan luka).
+- [x] Form **Evaluasi & Progres Fisioterapi** (khusus `physiotherapist`): input tanda vital, catatan evaluasi terapi, dan lampiran pendukung.
+- [x] Form **Unggah Hasil Lab** (khusus `lab_analyst`): unggah file PDF/gambar hasil pemeriksaan laboratorium ke Storage dan input keterangan hasil lab.
+
+> **Catatan Penyesuaian Saat Integrasi Backend (BE Eva):**
+> 1. **Repository & Stream (`lib/features/staff/data/staff_task_repository.dart`):** Ganti data *in-memory mock* pada `StaffTaskController` dengan *Firestore Snapshot Listeners* dari `bookings` (`assigned_staff_uid == uid`), `staff_shifts` (`staff_uid == uid`), dan `users/{uid}` (`availability_status`, `str_sip_number`).
+> 2. **Konfirmasi COD & Status (`StaffTaskController`):** Sambungkan `advanceTaskStatus` ke update `bookings/{bookingId}` (`status`, `updated_at`) dan `confirmCodPayment` ke transaksi update `payments/{paymentId}` (`status: "paid"`, `collected_by_uid`, `paid_at`) + `bookings/{bookingId}.payment_summary.status`.
+> 3. **Upload File & Foto (`medical_record_form_sheet.dart`):** Tambahkan `image_picker` / `file_picker` untuk menggantikan tombol lampiran mock, lalu unggah ke Firebase Storage (`/clinical_attachments/{patient_uid}/{booking_id}/` untuk Perawat/Fisioterapis dan `/lab_results/{patient_uid}/{booking_id}/` untuk Analis Lab) sebelum menyimpan dokumen `medical_records`.
+> 4. **Navigasi Peta & Viewer Resep (`staff_task_detail_screen.dart`):** Hubungkan tombol **Buka di Peta / Maps** dengan `url_launcher` menuju koordinat `latitude, longitude`, serta tambahkan pratinjau gambar dari `prescription_url` Firebase Storage.
 
 ---
 
@@ -144,18 +150,24 @@
 > **PIC:** **Zalfa**
 
 ### 6.1. Antarmuka Petugas Farmasi (`pharmacist`)
-- [ ] Layar Beranda & Antrean Pesanan Home Farmasi (Filter: *Perlu Verifikasi*, *Menunggu Pembayaran*, *Siap Dikemas*).
-- [ ] Layar **Verifikasi Resep & Input Rincian Obat**:
-  - [ ] Viewer foto resep dokter / daftar permintaan OTC pasien.
-  - [ ] Form dinamis tambah/edit item obat (`item_name`, `quantity`, `unit`, `unit_price`, auto-hitung `subtotal`).
-  - [ ] Tombol *Konfirmasi Resep & Kirim Tagihan ke Pasien* atau *Tolak Resep* (dengan alasan).
-- [ ] Layar Penyiapan Paket Obat (setelah pembayaran terkonfirmasi) dengan tombol **Paket Siap — Cari Pengantar Obat RS** untuk memicu auto-matching kurir.
+- [x] Layar Beranda & Antrean Pesanan Home Farmasi (Filter: *Perlu Verifikasi*, *Menunggu Pembayaran*, *Siap Dikemas*).
+- [x] Layar **Verifikasi Resep & Input Rincian Obat**:
+  - [x] Viewer foto resep dokter / daftar permintaan OTC pasien.
+  - [x] Form dinamis tambah/edit item obat (`item_name`, `quantity`, `unit`, `unit_price`, auto-hitung `subtotal`).
+  - [x] Tombol *Konfirmasi Resep & Kirim Tagihan ke Pasien* atau *Tolak Resep* (dengan alasan).
+- [x] Layar Penyiapan Paket Obat (setelah pembayaran terkonfirmasi) dengan tombol **Paket Siap — Cari Pengantar Obat RS** untuk memicu auto-matching kurir.
 
 ### 6.2. Antarmuka Pengantar Obat Internal RS (`courier`)
-- [ ] Layar Beranda Kurir RS dengan toggle status ketersediaan (`Available` / `Busy` / `Offline`) dan jadwal shift.
-- [ ] Layar Daftar Tugas Pengantaran Obat (alamat tujuan, jarak km, rincian item obat, status pembayaran COD/QRIS).
-- [ ] Detail Pengantaran dengan tombol navigasi peta ke alamat pasien, update status (*Dalam Perjalanan* → *Obat Diterima*).
-- [ ] Konfirmasi **Terima Uang Tunai (COD)** saat menyerahkan obat kepada pasien.
+- [x] Layar Beranda Kurir RS dengan toggle status ketersediaan (`Available` / `Busy` / `Offline`) dan jadwal shift.
+- [x] Layar Daftar Tugas Pengantaran Obat (alamat tujuan, jarak km, rincian item obat, status pembayaran COD/QRIS).
+- [x] Detail Pengantaran dengan tombol navigasi peta ke alamat pasien, update status (*Dalam Perjalanan* → *Obat Diterima*).
+- [x] Konfirmasi **Terima Uang Tunai (COD)** saat menyerahkan obat kepada pasien.
+
+> **Catatan Penyesuaian Saat Integrasi Backend (BE Eva):**
+> 1. **Repository Interface (`lib/features/pharmacist/data/pharmacist_repository.dart`):** Buat implementasi `FirestorePharmacistRepository` dari kontrak `PharmacistRepository` untuk menggantikan `MockPharmacistRepository` tanpa mengubah UI.
+> 2. **Stream & Sub-koleksi Farmasi:** `PharmacistController` perlu membaca `bookings` (`category_id == 'farmasi'`) dan sub-koleksi `bookings/{bookingId}/pharmacy_items`, serta menulis `pricing.service_subtotal`, `pricing.grand_total`, dan `is_prescription_verified = true`.
+> 3. **Auto-Matching Kurir & FCM:** `triggerCourierAutoMatch` memanggil Cloud Function `autoAssignCourier` agar `courier_uid` terisi otomatis dan memicu notifikasi push ke Kurir RS.
+> 4. **Kurir & Peta (`courier_delivery_detail_screen.dart`):** Hubungkan `advanceCourierStatus` & `confirmCourierCod` ke Firestore (`bookings` + `payments`), serta sambungkan tombol peta ke `url_launcher` dan pratinjau `prescription_url` dari Firebase Storage.
 
 ---
 

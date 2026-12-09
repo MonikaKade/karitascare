@@ -4,13 +4,32 @@ import 'package:go_router/go_router.dart';
 import '../../features/admin/presentation/admin_shell.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/pharmacist/data/pharmacist_repository.dart';
+import '../../features/pharmacist/presentation/pharmacist_history_screen.dart';
+import '../../features/pharmacist/presentation/pharmacist_order_detail_screen.dart';
+import '../../features/pharmacist/presentation/pharmacist_profile_screen.dart';
+import '../../features/pharmacist/presentation/pharmacist_queue_screen.dart';
+import '../../features/pharmacist/presentation/pharmacist_ready_screen.dart';
 import '../../features/pharmacist/presentation/pharmacist_shell.dart';
+import '../../features/staff/data/staff_task_repository.dart';
+import '../../features/staff/presentation/courier_delivery_detail_screen.dart';
+import '../../features/staff/presentation/staff_history_screen.dart';
+import '../../features/staff/presentation/staff_profile_screen.dart';
 import '../../features/staff/presentation/staff_shell.dart';
+import '../../features/staff/presentation/staff_shifts_screen.dart';
+import '../../features/staff/presentation/staff_task_detail_screen.dart';
+import '../../features/staff/presentation/staff_tasks_screen.dart';
 import '../../shared/widgets/role_tab_placeholder.dart';
 import '../auth/auth_session.dart';
 
 /// Builds the role-based [GoRouter] for all 7 KaritasCare user roles.
-GoRouter createAppRouter(AuthSessionNotifier authSession) {
+GoRouter createAppRouter(
+  AuthSessionNotifier authSession, {
+  StaffTaskController? staffTaskController,
+  PharmacistController? pharmacistController,
+}) {
+  final staffController = staffTaskController ?? StaffTaskController();
+  final pharmacyController = pharmacistController ?? PharmacistController();
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: authSession,
@@ -69,12 +88,26 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/staff/tasks',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Daftar Tugas',
-                  subtitle: 'Daftar kunjungan & toggle ketersediaan petugas.',
-                  icon: Icons.assignment_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
+                builder: (context, state) => StaffTasksScreen(
+                  authSession: authSession,
+                  controller: staffController,
+                  pharmacistController: pharmacyController,
+                ),
+                routes: [
+                  GoRoute(
+                    path: ':bookingId',
+                    builder: (context, state) => StaffTaskDetailScreen(
+                      bookingId: state.pathParameters['bookingId']!,
+                      controller: staffController,
+                    ),
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: '/staff/courier/:bookingId',
+                builder: (context, state) => CourierDeliveryDetailScreen(
+                  bookingId: state.pathParameters['bookingId']!,
+                  pharmacistController: pharmacyController,
                 ),
               ),
             ],
@@ -83,13 +116,8 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/staff/shifts',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Jadwal Shift',
-                  subtitle: 'Jadwal dinas mingguan petugas RS Karitas Weetabula.',
-                  icon: Icons.calendar_today_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) =>
+                    StaffShiftsScreen(controller: staffController),
               ),
             ],
           ),
@@ -97,12 +125,10 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/staff/history',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Riwayat Tugas',
-                  subtitle: 'Riwayat kunjungan & pengantaran yang telah selesai.',
-                  icon: Icons.history_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
+                builder: (context, state) => StaffHistoryScreen(
+                  authSession: authSession,
+                  controller: staffController,
+                  pharmacistController: pharmacyController,
                 ),
               ),
             ],
@@ -111,12 +137,9 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/staff/profile',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Profil Petugas',
-                  subtitle: 'Informasi akun petugas, nomor STR/SIP, dan keluar.',
-                  icon: Icons.person_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
+                builder: (context, state) => StaffProfileScreen(
+                  authSession: authSession,
+                  controller: staffController,
                 ),
               ),
             ],
@@ -133,12 +156,14 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/pharmacist/queue',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Antrean Resep',
-                  subtitle: 'Verifikasi resep & input rincian harga obat pasien.',
-                  icon: Icons.receipt_long_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
+                builder: (context, state) =>
+                    PharmacistQueueScreen(controller: pharmacyController),
+              ),
+              GoRoute(
+                path: '/pharmacist/orders/:bookingId',
+                builder: (context, state) => PharmacistOrderDetailScreen(
+                  bookingId: state.pathParameters['bookingId']!,
+                  controller: pharmacyController,
                 ),
               ),
             ],
@@ -147,13 +172,8 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/pharmacist/ready',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Siap Kirim',
-                  subtitle: 'Penyiapan paket obat & pemicu auto-matching kurir RS.',
-                  icon: Icons.local_shipping_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) =>
+                    PharmacistReadyScreen(controller: pharmacyController),
               ),
             ],
           ),
@@ -161,13 +181,8 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/pharmacist/history',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Riwayat Farmasi',
-                  subtitle: 'Riwayat pesanan Home Farmasi yang telah diproses.',
-                  icon: Icons.history_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) =>
+                    PharmacistHistoryScreen(controller: pharmacyController),
               ),
             ],
           ),
@@ -175,13 +190,8 @@ GoRouter createAppRouter(AuthSessionNotifier authSession) {
             routes: [
               GoRoute(
                 path: '/pharmacist/profile',
-                builder: (context, state) => RoleTabPlaceholder(
-                  title: 'Profil Farmasi',
-                  subtitle: 'Informasi akun Petugas Farmasi dan keluar.',
-                  icon: Icons.person_rounded,
-                  roleBadge: authSession.currentUser?.role.displayName,
-                  onSignOut: authSession.signOut,
-                ),
+                builder: (context, state) =>
+                    PharmacistProfileScreen(authSession: authSession),
               ),
             ],
           ),

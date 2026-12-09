@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:karitascare/core/auth/auth_session.dart';
@@ -33,37 +34,178 @@ void main() {
     await tester.pumpWidget(KaritasCareApp(authSession: session));
     await tester.pumpAndSettle();
 
-    expect(find.text('Daftar Tugas'), findsWidgets);
+    expect(find.text('Tugas Hari Ini'), findsOneWidget);
     expect(find.text('Perawat'), findsOneWidget);
     expect(find.text('Tugas'), findsOneWidget);
     expect(find.text('Jadwal Shift'), findsOneWidget);
     expect(find.text('Riwayat'), findsOneWidget);
     expect(find.text('Profil'), findsOneWidget);
 
+    // Toggle availability status
+    await tester.tap(find.text('Sibuk'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Jadwal Shift'));
     await tester.pumpAndSettle();
+    expect(find.text('Jadwal Shift Petugas'), findsOneWidget);
+    expect(find.text('Senin'), findsOneWidget);
+
+    await tester.tap(find.text('Riwayat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Riwayat Kunjungan'), findsOneWidget);
+
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profil Petugas'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Nurse can open visit detail, confirm COD, advance status, and save note',
+    (tester) async {
+      final session = AuthSessionNotifier()..signInAsDemo(UserRole.nurse);
+      await tester.pumpWidget(KaritasCareApp(authSession: session));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Perawatan Luka'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('KHC-20261209-001'), findsOneWidget);
+      expect(find.text('Ibu Maria Lende'), findsOneWidget);
+
+      // Confirm COD payment
+      await tester.scrollUntilVisible(
+        find.text('Konfirmasi Terima Tunai (COD)'),
+        200,
+      );
+      await tester.tap(find.text('Konfirmasi Terima Tunai (COD)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sudah Diterima'));
+      await tester.pumpAndSettle();
+      expect(find.text('Konfirmasi Terima Tunai (COD)'), findsNothing);
+
+      // Submit Nursing Note
+      await tester.tap(find.text('Input Catatan Tindakan Medis'));
+      await tester.pumpAndSettle();
+      expect(find.text('Catatan Asuhan Keperawatan'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'Catatan Tindakan / Evaluasi Terapi',
+        ),
+        'Luka dibersihkan dan ditutup kasa steril.',
+      );
+      await tester.tap(find.text('Simpan Rekam Tindakan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Catatan Tindakan Tersimpan'), findsOneWidget);
+
+      // Advance status
+      await tester.scrollUntilVisible(find.text('Menuju Lokasi'), 200);
+      await tester.tap(find.text('Menuju Lokasi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tiba / Mulai Tindakan'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Lab analyst sees lab-specific upload and status labels', (
+    tester,
+  ) async {
+    final session = AuthSessionNotifier()..signInAsDemo(UserRole.labAnalyst);
+    await tester.pumpWidget(KaritasCareApp(authSession: session));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pengambilan Sampel Lab di Rumah'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Unggah Hasil Lab'), 200);
+    expect(find.text('Unggah Hasil Lab'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Menuju Lokasi'), 200);
+    await tester.tap(find.text('Menuju Lokasi'));
+    await tester.pumpAndSettle();
     expect(
-      find.text('Jadwal dinas mingguan petugas RS Karitas Weetabula.'),
+      find.text('Sampel Diambil & Diproses di Lab RS'),
       findsOneWidget,
     );
   });
 
-  testWidgets('Pharmacist role routes to PharmacistShell with 4 tabs', (
+  testWidgets(
+    'Pharmacist can verify prescription, add medication item, and dispatch',
+    (tester) async {
+      final session = AuthSessionNotifier()..signInAsDemo(UserRole.pharmacist);
+      await tester.pumpWidget(KaritasCareApp(authSession: session));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Antrean Resep Farmasi'), findsOneWidget);
+      expect(find.text('Ibu Agnes Moto'), findsOneWidget);
+
+      await tester.tap(find.text('Ibu Agnes Moto'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('KHC-20261209-101'), findsOneWidget);
+
+      await tester.tap(find.text('Tambah Obat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Obat/Alkes'),
+        'Metformin 500mg',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Harga Satuan (Rp)'),
+        '15000',
+      );
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Metformin 500mg'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Konfirmasi Resep & Kirim Tagihan'),
+        200,
+      );
+      await tester.tap(find.text('Konfirmasi Resep & Kirim Tagihan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Menunggu Pembayaran'), findsOneWidget);
+
+      // Navigate back and check Siap Kirim tab
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Siap Kirim'));
+      await tester.pumpAndSettle();
+      expect(find.text('Siap Dikemas & Kirim'), findsOneWidget);
+      expect(find.text('Bapak Daniel Ngongo'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Courier can view delivery, confirm COD, and complete delivery', (
     tester,
   ) async {
-    final session = AuthSessionNotifier()..signInAsDemo(UserRole.pharmacist);
+    final session = AuthSessionNotifier()..signInAsDemo(UserRole.courier);
     await tester.pumpWidget(KaritasCareApp(authSession: session));
     await tester.pumpAndSettle();
 
-    expect(find.text('Antrean Resep'), findsWidgets);
-    expect(find.text('Siap Kirim'), findsOneWidget);
-
-    await tester.tap(find.text('Siap Kirim'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Penyiapan paket obat & pemicu auto-matching kurir RS.'),
-      findsOneWidget,
+    expect(find.text('Pengantaran Obat • Ibu Martha Bili'), findsOneWidget);
+
+    await tester.tap(find.text('Pengantaran Obat • Ibu Martha Bili'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Konfirmasi Terima Tunai (COD)'),
+      200,
     );
+    await tester.tap(find.text('Konfirmasi Terima Tunai (COD)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sudah Diterima'));
+    await tester.pumpAndSettle();
+    expect(find.text('Konfirmasi Terima Tunai (COD)'), findsNothing);
+
+    await tester.scrollUntilVisible(find.text('Dalam Perjalanan'), 200);
+    await tester.tap(find.text('Dalam Perjalanan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Obat Diterima (Selesai)'), findsOneWidget);
   });
 
   testWidgets('Admin role routes to AdminShell and supports sign out', (

@@ -4,6 +4,11 @@
 **Tech Stack:** Firebase (Authentication, Cloud Firestore, Cloud Storage, Cloud Functions, FCM) — *SIMRS-Ready Architecture*  
 **Panduan Penggunaan:** Ubah `- [ ]` menjadi `- [x]` setiap kali item pekerjaan selesai dibangun, di-deploy, dan sudah diuji.
 
+> **Alur Kerja FE-First (Backend Menyesuaikan Frontend):**  
+> Tim Frontend (**Zalfa** & **Fida**) membangun UI lebih dulu menggunakan model & *repository interface* yang mengacu pada `ERD.md`. Saat mengerjakan Backend, **Eva** dan **Rinanta** wajib menyesuaikan implementasi Firestore/Cloud Functions dengan:
+> 1. Kontrak model & interface di folder `lib/features/*/domain/` dan `lib/features/*/data/`.
+> 2. Daftar **Catatan Penyesuaian Saat Integrasi Backend** yang tercantum di tiap akhir fase pada [FE-Tasklist.md](FE-Tasklist.md) serta komentar `TODO(BE-Eva)` / `TODO(BE-Rinanta)` di kode Flutter.
+
 ---
 
 ## Pembagian Tugas & PIC Backend
@@ -141,6 +146,11 @@
 - [ ] Kalkulasi otomatis `pricing.service_subtotal` & `pricing.grand_total` saat farmasi mengirim tagihan, lalu ubah status booking ke `"waiting_payment"`.
 - [ ] Service trigger penyiapan selesai oleh farmasi untuk memanggil `autoAssignCourier`.
 - [ ] Stream daftar tugas pengantaran untuk `courier` (`courier_uid == currentUid`), update status pengantaran, dan konfirmasi pembayaran COD oleh kurir.
+
+> **Kontrak FE yang Sudah Tersedia untuk Fase 4 & 5 (FE Zalfa):**
+> - **Auth & Role (`lib/core/auth/`):** `UserRole.firestoreValue` menggunakan `"patient"`, `"admin"`, `"nurse"`, `"physiotherapist"`, `"lab_analyst"`, `"pharmacist"`, `"courier"`; session dihubungkan ke `AuthSessionNotifier`.
+> - **Petugas Lapangan (`lib/features/staff/data/staff_task_repository.dart`):** Penuhi seluruh `TODO(BE-Eva)` pada `StaffTaskController` (`users.availability_status`, `staff_shifts`, `bookings`, `payments`, `medical_records`, dan Firebase Storage `/clinical_attachments/` serta `/lab_results/`).
+> - **Farmasi & Kurir (`lib/features/pharmacist/data/pharmacist_repository.dart`):** Buat implementasi `FirestorePharmacistRepository` dari kontrak `PharmacistRepository` (mendukung status `pending_verification`, `waiting_payment`, `ready_to_pack`, `searching_staff`, `on_the_way`, `completed`, `cancelled` serta sub-koleksi `pharmacy_items`).
 
 ---
 
