@@ -32,7 +32,7 @@ import '../../features/staff/presentation/staff_shell.dart';
 import '../../features/staff/presentation/staff_shifts_screen.dart';
 import '../../features/staff/presentation/staff_task_detail_screen.dart';
 import '../../features/staff/presentation/staff_tasks_screen.dart';
-import '../../shared/widgets/role_tab_placeholder.dart';
+import '../../features/patient/presentation/patient_portal.dart';
 import '../auth/auth_session.dart';
 
 /// Builds the role-based [GoRouter] for all 7 KaritasCare user roles.
@@ -109,16 +109,17 @@ GoRouter createAppRouter(
         },
       ),
 
-      // Patient landing route (to be expanded by Fida in Fase 2–4).
+      // Patient home (Fase 2.1).
       GoRoute(
         path: '/patient/home',
-        builder: (context, state) => RoleTabPlaceholder(
-          title: 'Beranda Pasien',
-          subtitle: 'Area UI Pasien & Katalog Layanan (dikerjakan Fida di Fase 2).',
-          icon: Icons.home_rounded,
-          roleBadge: authSession.currentUser?.role.displayName,
-          onSignOut: authSession.signOut,
-        ),
+        builder: (context, state) {
+          final session = authSession.currentUser!;
+          return PatientPortal(
+            key: ValueKey(session.uid),
+            session: session,
+            onSignOut: authSession.signOut,
+          );
+        },
       ),
 
       // Field Staff Shell: nurse, physiotherapist, lab_analyst, courier.

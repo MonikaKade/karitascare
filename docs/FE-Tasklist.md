@@ -20,13 +20,13 @@
 | Fase | Judul Fase | PIC | Status |
 | :--- | :--- | :--- | :--- |
 | Fase 1 | Setup Project, Design System & Autentikasi | **Fida & Zalfa** | Selesai (Fida & Zalfa) |
-| Fase 2 | Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar | **Fida** | Belum Dimulai |
-| Fase 3 | Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien) | **Fida** | Belum Dimulai |
-| Fase 4 | Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien | **Fida** | Belum Dimulai |
+| Fase 2 | Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar | **Fida** | Selesai (UI & Mock — Menunggu Backend Rinanta & Integrasi Eva) |
+| Fase 3 | Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien) | **Fida** | Selesai (UI & Mock — Menunggu Backend Rinanta & Integrasi Eva) |
+| Fase 4 | Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien | **Fida** | Selesai (UI & Mock — Menunggu Backend Rinanta & Integrasi Eva) |
 | Fase 5 | Dashboard & Alur Kerja Petugas Lapangan (Perawat, Fisioterapis, Analis Lab) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 6 | Alur Kerja Petugas Farmasi & Pengantar Obat Internal RS (Kurir) | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
 | Fase 7 | Dashboard Admin Home Care & Export Laporan SIMRS | **Zalfa** | Selesai (UI & Mock — Menunggu Integrasi BE Eva) |
-| Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Sedang Berjalan (Polish & UAT Lokal Zalfa Selesai) |
+| Fase 8 | Integrasi End-to-End, Polish UI/UX & Pengujian | **Fida & Zalfa** | Sedang Berjalan (UAT Lokal Fida & Zalfa Selesai — Menunggu Backend Rinanta & Integrasi Eva) |
 
 ---
 
@@ -56,64 +56,87 @@
 
 ## Fase 2: Beranda Pasien, Emergency 24 Jam & Katalog 4 Pilar
 > **PIC:** **Fida**
+> **Status:** UI & Mock selesai berdasarkan laporan UAT lokal Fida; integrasi aktual belum selesai.
+> **Pembagian integrasi:** Rinanta menangani arsitektur Firebase, skema data, keamanan dan logika backend; Eva menangani koneksi Flutter–Firebase, repository, state management dan pengujian integrasi.
 
 ### 2.1. Layar Beranda Pasien (*Home Screen*)
-- [ ] Header sapaan pasien, pilihan alamat aktif saat ini, dan ikon notifikasi.
-- [ ] **Tombol Darurat Emergency 24 Jam** yang mencolok di halaman utama:
-  - [ ] Modal/Bottom Sheet pilihan aksi cepat: **Telepon Langsung (`0821-9982-6890`)** via `tel:` dan **Chat WhatsApp Darurat** via `wa.me/` tanpa melewati alur booking.
-  - [ ] Informasi nomor layanan/info RS (`0821-3271-4351`).
-- [ ] Section **4 Pilar Layanan Home Care** (Home Care Keperawatan, Home Fisioterapi, Home Farmasi, Home Lab).
-- [ ] Carousel / Banner **Promo & Diskon Aktif** (contoh: *Promo Bulan Maret - Diskon 5%*).
-- [ ] Widget ringkasan **Pesanan Berjalan** (*Active Booking Card*) di beranda untuk akses cepat status kunjungan.
+- [x] Header sapaan pasien, pilihan alamat aktif saat ini, dan ikon notifikasi.
+- [x] **Tombol Darurat Emergency 24 Jam** yang mencolok di halaman utama:
+  - [x] Modal/Bottom Sheet pilihan aksi cepat: **Telepon Langsung (`0821-9982-6890`)** via `tel:` dan **Chat WhatsApp Darurat** via `wa.me/` tanpa melewati alur booking.
+  - [x] Informasi nomor layanan/info RS (`0821-3271-4351`).
+- [x] Section **4 Pilar Layanan Home Care** (Home Care Keperawatan, Home Fisioterapi, Home Farmasi, Home Lab).
+- [x] Carousel / Banner **Promo & Diskon Aktif** (contoh: *Promo Bulan Maret - Diskon 5%*).
+- [x] Widget ringkasan **Pesanan Berjalan** (*Active Booking Card*) di beranda untuk akses cepat status kunjungan.
 
 ### 2.2. Katalog Layanan & Detail Paket
-- [ ] Layar daftar paket **Home Care Keperawatan** (Perawatan Luka, Pasang/Lepas NGT & Kateter, Injeksi IM/IV, Cairan Infus & Vitamin, Pendampingan Ibu Pasca Melahirkan, Perawatan Bayi Baru Lahir, Perawatan Jenazah) lengkap dengan badge wajib/tidaknya resep.
-- [ ] Layar daftar paket **Home Fisioterapi** (Rehabilitasi Pasca Stroke, Fisioterapi Pasca Operasi, Cedera Otot & Sendi, Fisioterapi Lansia, Fisioterapi Anak) dengan keterangan wajib surat rujukan/pengantar.
-- [ ] Layar pilihan jenis **Home Farmasi** (Pembelian Obat & Alkes OTC, Pengiriman Obat Pasien PRB & Kronis, Pengiriman Obat Pasien Umum/Asuransi/Perusahaan).
-- [ ] Layar layanan **Home Lab** (Pengambilan Sampel di Rumah/Lokasi Pasien) dengan keterangan wajib formulir permintaan lab/pengantar dokter.
-- [ ] Layar Detail Paket Layanan (deskripsi cakupan tindakan, tarif dasar, persyaratan dokumen medis, dan tombol **Pesan Sekarang**).
+- [x] Layar daftar paket **Home Care Keperawatan** (Perawatan Luka, Pasang/Lepas NGT & Kateter, Injeksi IM/IV, Cairan Infus & Vitamin, Pendampingan Ibu Pasca Melahirkan, Perawatan Bayi Baru Lahir, Perawatan Jenazah) lengkap dengan badge wajib/tidaknya resep.
+- [x] Layar daftar paket **Home Fisioterapi** (Rehabilitasi Pasca Stroke, Fisioterapi Pasca Operasi, Cedera Otot & Sendi, Fisioterapi Lansia, Fisioterapi Anak) dengan keterangan wajib surat rujukan/pengantar.
+- [x] Layar pilihan jenis **Home Farmasi** (Pembelian Obat & Alkes OTC, Pengiriman Obat Pasien PRB & Kronis, Pengiriman Obat Pasien Umum/Asuransi/Perusahaan).
+- [x] Layar layanan **Home Lab** (Pengambilan Sampel di Rumah/Lokasi Pasien) dengan keterangan wajib formulir permintaan lab/pengantar dokter.
+- [x] Layar Detail Paket Layanan (deskripsi cakupan tindakan, tarif dasar, persyaratan dokumen medis, dan tombol **Pesan Sekarang**).
+
+> **Catatan Penyesuaian Backend & Integrasi (Rinanta & Eva):**
+> 1. Finalisasi repository pasien (`lib/features/patient/data/`) untuk katalog `service_categories` dan `service_packages`, promo `promos`, alamat aktif dan ringkasan `bookings` berdasarkan UID pasien.
+> 2. Sinkronkan nomor kontak, tarif dan informasi resmi RS dengan `system_settings/global_config`. Data demo bukan data resmi; promo, tarif dan pesanan aktual belum terverifikasi.
+> 3. Uji tautan telepon dan WhatsApp pada perangkat mobile tanpa melakukan panggilan atau pengiriman pesan darurat yang tidak diperlukan.
 
 ---
 
 ## Fase 3: Alur Booking, Peta Lokasi, Promo & Pembayaran (Pasien)
 > **PIC:** **Fida**
+> **Status:** UI & Mock selesai berdasarkan laporan UAT lokal Fida; integrasi aktual belum selesai.
+> **Pembagian integrasi:** Rinanta menangani arsitektur Firebase, skema data, keamanan dan logika backend; Eva menangani koneksi Flutter–Firebase, repository, state management dan pengujian integrasi.
 
 ### 3.1. Pemilihan Titik Lokasi & Validasi Radius
-- [ ] Layar daftar alamat tersimpan milik pasien & form tambah/edit alamat baru.
-- [ ] Integrasi **Pin Peta / GPS Picker** untuk menentukan koordinat (`latitude`, `longitude`) rumah pasien.
-- [ ] Tampilan indikator jarak dari RS Karitas Weetabula (Jl. Bulgur No. 1, Kec. Kota Tambolaka) dan pesan peringatan jika lokasi berada di luar radius jangkauan layanan.
+- [x] Layar daftar alamat tersimpan milik pasien & form tambah/edit alamat baru.
+- [x] Integrasi **Pin Peta / GPS Picker** untuk menentukan koordinat (`latitude`, `longitude`) rumah pasien.
+- [x] Tampilan indikator jarak dari RS Karitas Weetabula (Jl. Bulgur No. 1, Kec. Kota Tambolaka) dan pesan peringatan jika lokasi berada di luar radius jangkauan layanan.
 
 ### 3.2. Formulir Booking & Unggah Dokumen Medis
-- [ ] Form pemesanan Kunjungan (Keperawatan, Fisioterapi, Home Lab): pilih tanggal & jam kunjungan, input keluhan/catatan pasien.
-- [ ] Komponen unggah foto **Resep Dokter / Surat Pengantar / Form Lab** (kamera & galeri) dengan preview dan status wajib sesuai aturan paket.
-- [ ] Form pemesanan **Home Farmasi**: pilih kategori pasien (OTC / PRB & Kronis / Umum-Asuransi-Perusahaan), unggah foto resep (untuk non-OTC) atau input daftar kebutuhan obat/alkes OTC, serta tampilan estimasi ongkir otomatis (`ceil(jarak) × tarif_per_km`).
+- [x] Form pemesanan Kunjungan (Keperawatan, Fisioterapi, Home Lab): pilih tanggal & jam kunjungan, input keluhan/catatan pasien.
+- [x] Komponen unggah foto **Resep Dokter / Surat Pengantar / Form Lab** (kamera & galeri) dengan preview dan status wajib sesuai aturan paket.
+- [x] Form pemesanan **Home Farmasi**: pilih kategori pasien (OTC / PRB & Kronis / Umum-Asuransi-Perusahaan), unggah foto resep (untuk non-OTC) atau input daftar kebutuhan obat/alkes OTC, serta tampilan estimasi ongkir otomatis (`ceil(jarak) × tarif_per_km`).
 
 ### 3.3. Promo, Ringkasan Checkout & Pembayaran
-- [ ] Halaman/Bottom Sheet daftar **Voucher Promo Aktif** dengan validasi syarat minimal transaksi, kategori berlaku, dan tombol klaim/pakai voucher.
-- [ ] Layar Ringkasan Checkout (rincian harga layanan/obat, ongkos kirim farmasi, potongan diskon promo, dan `grand_total`).
-- [ ] Layar khusus status menunggu input harga obat dari Petugas Farmasi (untuk alur Home Farmasi sebelum pembayaran).
-- [ ] Pilihan metode pembayaran:
-  - [ ] **Tunai di Tempat (COD)** dengan instruksi pembayaran ke petugas/kurir saat tiba.
-  - [ ] **QRIS** dengan tampilan gambar/kode QRIS RS Karitas Weetabula, nominal tagihan, dan form unggah bukti bayar QRIS (jika verifikasi manual).
+- [x] Halaman/Bottom Sheet daftar **Voucher Promo Aktif** dengan validasi syarat minimal transaksi, kategori berlaku, dan tombol klaim/pakai voucher.
+- [x] Layar Ringkasan Checkout (rincian harga layanan/obat, ongkos kirim farmasi, potongan diskon promo, dan `grand_total`).
+- [x] Layar khusus status menunggu input harga obat dari Petugas Farmasi (untuk alur Home Farmasi sebelum pembayaran).
+- [x] Pilihan metode pembayaran:
+  - [x] **Tunai di Tempat (COD)** dengan instruksi pembayaran ke petugas/kurir saat tiba.
+  - [x] **QRIS** dengan tampilan gambar/kode QRIS RS Karitas Weetabula, nominal tagihan, dan form unggah bukti bayar QRIS (jika verifikasi manual).
+
+> **Catatan Penyesuaian Backend & Integrasi (Rinanta & Eva):**
+> 1. Integrasikan penyimpanan alamat, koordinat dan validasi radius dengan konfigurasi backend; validasi ulang jarak, tarif dan ongkir di server.
+> 2. Sambungkan pembuatan booking dan status tagihan farmasi dengan `bookings` serta alur petugas farmasi.
+> 3. Integrasikan unggah resep, surat pengantar, formulir lab dan bukti pembayaran dengan Firebase Storage dan aturan akses pasien.
+> 4. Finalisasi validasi voucher dan perhitungan checkout di backend, serta transaksi COD/QRIS melalui `payments`. QRIS demo masih berupa placeholder; kode resmi dan verifikasi pembayaran belum terintegrasi.
 
 ---
 
 ## Fase 4: Pelacakan Pesanan Real-Time, Rekam Medis & Profil Pasien
 > **PIC:** **Fida**
+> **Status:** UI & Mock selesai berdasarkan laporan UAT lokal Fida; integrasi aktual belum selesai.
+> **Pembagian integrasi:** Rinanta menangani arsitektur Firebase, skema data, keamanan dan logika backend; Eva menangani koneksi Flutter–Firebase, repository, state management dan pengujian integrasi.
 
 ### 4.1. Riwayat & Pelacakan Status Real-Time
-- [ ] Layar Daftar Pesanan Pasien (Tab *Aktif* dan Tab *Riwayat Selesai/Dibatalkan*).
-- [ ] Layar Detail Pesanan dengan **Timeline Status Real-Time** (`pending_verification` → `waiting_payment` → `searching_staff` → `assigned` → `on_the_way` → `in_progress` → `completed`).
-- [ ] Kartu informasi Petugas / Pengantar Obat RS yang ditugaskan (nama, peran, status ketersediaan/perjalanan).
+- [x] Layar Daftar Pesanan Pasien (Tab *Aktif* dan Tab *Riwayat Selesai/Dibatalkan*).
+- [x] Layar Detail Pesanan dengan **Timeline Status Real-Time** (`pending_verification` → `waiting_payment` → `searching_staff` → `assigned` → `on_the_way` → `in_progress` → `completed`).
+- [x] Kartu informasi Petugas / Pengantar Obat RS yang ditugaskan (nama, peran, status ketersediaan/perjalanan).
 
 ### 4.2. Rekam Tindakan Medis & Hasil Lab
-- [ ] Layar Daftar Rekam Medis & Hasil Lab milik pasien.
-- [ ] Layar Detail Catatan Asuhan Keperawatan / Evaluasi Fisioterapi (tanda-tanda vital: tekanan darah, nadi, suhu, pernapasan, SpO2, serta catatan klinis).
-- [ ] Viewer & tombol **Unduh File Hasil Lab** (PDF / Gambar) dan dokumentasi medis.
+- [x] Layar Daftar Rekam Medis & Hasil Lab milik pasien.
+- [x] Layar Detail Catatan Asuhan Keperawatan / Evaluasi Fisioterapi (tanda-tanda vital: tekanan darah, nadi, suhu, pernapasan, SpO2, serta catatan klinis).
+- [x] Viewer & tombol **Unduh File Hasil Lab** (PDF / Gambar) dan dokumentasi medis.
 
 ### 4.3. Profil & Notifikasi Pasien
-- [ ] Layar Profil Pasien (edit nama, No. HP, tanggal lahir, jenis kelamin, opsional `no_rm_rs`, dan kelola alamat tersimpan).
-- [ ] Layar Pusat Notifikasi (riwayat push notification status pesanan, penugasan petugas, dan terbitnya hasil lab).
+- [x] Layar Profil Pasien (edit nama, No. HP, tanggal lahir, jenis kelamin, opsional `no_rm_rs`, dan kelola alamat tersimpan).
+- [x] Layar Pusat Notifikasi (riwayat push notification status pesanan, penugasan petugas, dan terbitnya hasil lab).
+
+> **Catatan Penyesuaian Backend & Integrasi (Rinanta & Eva):**
+> 1. Finalisasi stream `bookings` berdasarkan UID pasien, status real-time, dan informasi petugas yang ditugaskan.
+> 2. Integrasikan `medical_records`, viewer/unduh PDF dan gambar dari Firebase Storage; lampiran yang diuji lokal menggunakan data demo; PDF aktual dan push notification belum terverifikasi.
+> 3. Sambungkan penyimpanan profil serta alamat ke backend dan pastikan isolasi akses data antar pasien.
+> 4. Finalisasi FCM, riwayat notifikasi dan deep-link detail pesanan bersama Rinanta (backend) dan Eva (integrasi).
 
 ---
 
@@ -208,10 +231,15 @@
 ## Fase 8: Integrasi End-to-End, Polish UI/UX & Pengujian
 > **PIC:** **Fida** (Sisi Pasien) & **Zalfa** (Sisi Petugas & Admin)
 
-- [ ] Integrasi penuh seluruh stream real-time Firestore & penanganan *loading/error/empty state* di semua layar *(Fida & Zalfa — komponen `EmptyStateView` & filter kategori/4-pilar Admin sudah selesai oleh Zalfa; menunggu stream Firestore BE Eva)*.
-- [ ] Pengujian alur *Push Notification (FCM)* dan deep-link notifikasi ke halaman detail pesanan *(Fida & Zalfa — menunggu FCM BE Eva & Rinanta)*.
-- [x] Pengujian responsivitas UI di berbagai ukuran layar Android & iOS *(Zalfa: diuji & bebas overflow pada viewport `390x844` di `test/zalfa_e2e_uat_test.dart`; Fida menyusul untuk sisi Pasien)*.
+- [ ] Integrasi penuh seluruh stream real-time Firestore & penanganan *loading/error/empty state* di semua layar *(Fida & Zalfa — komponen `EmptyStateView` & filter kategori/4-pilar Admin sudah selesai oleh Zalfa; menunggu finalisasi stream Firestore Rinanta (backend seluruh aplikasi) dan Eva (integrasi Flutter–Firebase seluruh role))*.
+- [ ] Pengujian alur *Push Notification (FCM)* dan deep-link notifikasi ke halaman detail pesanan *(Fida & Zalfa — menunggu backend FCM Rinanta dan integrasi Eva)*.
+- [x] Pengujian responsivitas UI di berbagai ukuran layar Android & iOS *(Zalfa: diuji & bebas overflow pada viewport `390x844` di `test/zalfa_e2e_uat_test.dart`; Fida: UAT lokal sisi pasien dilaporkan selesai)*.
 - [ ] Uji coba skenario lengkap (End-to-End UAT):
-  - [x] Alur A (Sisi Petugas & Admin — Mock): Verifikasi → Kunjungan Perawat/Fisioterapis/Analis Lab → Catatan Medis/Hasil Lab → Selesai *(Zalfa)*; *(integrasi dari sisi Pasien Fida menyusul)*.
-  - [x] Alur B (Sisi Farmasi & Kurir — Mock): Input Harga Obat → Siap Kirim → Kurir RS → COD → Obat Diterima *(Zalfa)*; *(integrasi dari sisi Pasien Fida menyusul)*.
-  - [x] Export Laporan SIMRS (CSV/PDF & `is_exported_to_simrs`) *(Zalfa)*; *(Tombol Emergency 24 Jam sisi Pasien menyusul oleh Fida)*.
+  - [x] Alur A (Sisi Petugas & Admin — Mock): Verifikasi → Kunjungan Perawat/Fisioterapis/Analis Lab → Catatan Medis/Hasil Lab → Selesai *(Zalfa)*; *(UAT lokal sisi pasien Fida selesai berdasarkan laporan; integrasi lintas role belum diuji)*.
+  - [x] Alur B (Sisi Farmasi & Kurir — Mock): Input Harga Obat → Siap Kirim → Kurir RS → COD → Obat Diterima *(Zalfa)*; *(UAT lokal sisi pasien Fida selesai berdasarkan laporan; integrasi lintas role belum diuji)*.
+  - [x] Export Laporan SIMRS (CSV/PDF & `is_exported_to_simrs`) *(Zalfa)*; *(Tombol Emergency 24 Jam sisi Pasien diuji lokal oleh Fida berdasarkan laporan)*.
+
+> **Catatan Progres Fida — 10 Desember 2026:**
+> - Implementasi UI & Mock Fase 2–4 dan sebagian adapter pembacaan data pasien tersedia; UAT lokal dilaporkan selesai oleh Fida.
+> - `flutter pub get` berhasil, `flutter analyze --no-pub` menghasilkan `No issues found!`, dan `flutter test --no-pub` berhasil dengan 26/26 tests passed (`All tests passed!`).
+> - Pengujian transaksi aktual, keamanan akses, FCM/deep-link, dan UAT end-to-end lintas role tetap belum selesai; koordinasikan dengan Rinanta (backend seluruh aplikasi), Eva (integrasi seluruh role), dan Zalfa.
