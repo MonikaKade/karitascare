@@ -12,6 +12,7 @@ import 'features/pharmacist/data/firestore_pharmacist_repository.dart';
 import 'features/pharmacist/data/pharmacist_repository.dart';
 import 'features/staff/data/firestore_staff_task_repository.dart';
 import 'features/staff/data/staff_task_repository.dart';
+import 'firebase_options.dart';
 
 Future<void> main() async {
   await bootstrapApp();
@@ -21,9 +22,11 @@ Future<void> bootstrapApp({AppConfig? config}) async {
   WidgetsFlutterBinding.ensureInitialized();
   AppConfig.current = config ?? AppConfig.fromEnvironment();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   } catch (_) {
-    // Firebase options not yet configured via FlutterFire CLI; demo mode remains active.
+    // Fallback to demo mode if platform is unsupported or Firebase init fails.
   }
   runApp(KaritasCareApp(config: AppConfig.current));
 }

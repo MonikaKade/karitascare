@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1051599786265",
+    "project_id": "karitascare",
+    "storage_bucket": "karitascare.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1051599786265:android:38b4c673f203fdb0c83588",
+        "android_client_info": {
+          "package_name": "com.karitasweetabula.karitascare"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCvva6Ju73d9mQp29QvcuYdV9ntI3UeAjc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

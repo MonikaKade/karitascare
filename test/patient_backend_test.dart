@@ -1,0 +1,104 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:karitascare/features/auth/data/patient_auth_service.dart';
+import 'package:karitascare/features/patient/domain/patient_models.dart';
+
+void main() {
+  group('Patient location, radius & shipping fee calculations', () {
+    test('distanceKm returns ~0 for same coordinates and positive for Tambolaka offset', () {
+      const rsLat = -9.4281;
+      const rsLng = 119.2403;
+      expect(distanceKm(rsLat, rsLng, rsLat, rsLng), closeTo(0, 0.001));
+
+      final dist = distanceKm(rsLat, rsLng, -9.4461, 119.2403);
+      expect(dist, closeTo(2.0, 0.2));
+      expect(isWithinServiceRadius(dist, 15.0), isTrue);
+      expect(isWithinServiceRadius(15.1, 15.0), isFalse);
+    });
+
+    test('shippingCost uses ceil(distance) * pharmacyRatePerKm', () {
+      expect(shippingCost(0.1, 3000), 3000);
+      expect(shippingCost(2.0, 3000), 6000);
+      expect(shippingCost(2.15, 3000), 9000);
+      expect(shippingCost(14.8, 3000), 45000);
+    });
+  });
+
+  group('Booking helpers', () {
+    test('generateBookingNumber formats KHC-YYYYMMDD-XXX', () {
+      final dt = DateTime(2026, 3, 15, 9, 30);
+      expect(generateBookingNumber(dt, sequenceSuffix: 7), 'KHC-20260315-007');
+      expect(generateBookingNumber(dt, sequenceSuffix: 123), 'KHC-20260315-123');
+    });
+
+    test('resolvePharmacyPatientType maps package IDs accurately', () {
+      expect(resolvePharmacyPatientType('pkg-far-otc'), 'otc');
+      expect(resolvePharmacyPatientType('otc'), 'otc');
+      expect(resolvePharmacyPatientType('pkg-far-prb'), 'prb_kronis');
+      expect(resolvePharmacyPatientType('prb'), 'prb_kronis');
+      expect(resolvePharmacyPatientType('pkg-far-umum'), 'umum');
+    });
+  });
+
+  group('Promo validation & discount calculation', () {
+    final now = DateTime(2026, 6, 15, 10, 0);
+    final percentagePromo = PatientPromo(
+      id: 'promo-1',
+      code: 'SEHAT10',
+      title: 'Diskon 10%',
+      discountType: 'percentage',
+      discountValue: 10,
+      maxDiscountAmount: 15000,
+      minTransaction: 100000,
+      applicableCategories: const ['keperawatan', 'fisioterapi'],
+      quota: 50,
+      usedCount: 10,
+      validFrom: DateTime(2026, 6, 1),
+      validUntil: DateTime(2026, 6, 30),
+      isActive: true,
+    );
+
+    final fixedPromo = PatientPromo(
+      id: 'promo-2',
+      code: 'HEMAT20K',
+      title: 'Potongan Rp 20.000',
+      discountType: 'fixed_amount',
+      discountValue: 20000,
+      minTransaction: 80000,
+      applicableCategories: const ['all'],
+      quota: 10,
+      usedCount: 10, // exhausted
+      validFrom: DateTime(2026, 6, 1),
+      validUntil: DateTime(2026, 6, 30),
+      isActive: true,
+    );
+
+    test('checks active status, quota, and date range', () {
+      expect(percentagePromo.isCurrentlyValid(now), isTrue);
+      expect(percentagePromo.isCurrentlyValid(DateTime(2026, 5, 31)), isFalse);
+      expect(percentagePromo.isCurrentlyValid(DateTime(2026, 7, 1)), isFalse);
+      expect(fixedPromo.isCurrentlyValid(now), isFalse);
+    });
+
+    test('checks category & minTransaction and caps percentage discount', () {
+      expect(percentagePromo.isEligibleFor(90000, 'keperawatan'), isFalse);
+      expect(percentagePromo.isEligibleFor(100000, 'lab'), isFalse);
+      expect(percentagePromo.isEligibleFor(100000, 'keperawatan'), isTrue);
+
+      // 10% of 100.000 = 10.000 (< max 15.000)
+      expect(percentagePromo.computeDiscount(100000, 'keperawatan'), 10000);
+      // 10% of 200.000 = 20.000, capped at 15.000
+      expect(percentagePromo.computeDiscount(200000, 'fisioterapi'), 15000);
+    });
+  });
+
+  group('PatientAuthService phone normalization', () {
+    const authService = PatientAuthService();
+
+    test('normalizes Indonesian phone formats to +62', () {
+      expect(authService.normalizeIndonesianPhone('081234567890'), '+6281234567890');
+      expect(authService.normalizeIndonesianPhone('6281234567890'), '+6281234567890');
+      expect(authService.normalizeIndonesianPhone('+62812-3456-7890'), '+6281234567890');
+    });
+  });
+}

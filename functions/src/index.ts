@@ -15,3 +15,4 @@ export {
   resetDailyTaskCounts,
 } from "./autoAssign.js";
 export { onBookingStatusChanged } from "./notifications.js";
+export { claimPromo } from "./promos.js";

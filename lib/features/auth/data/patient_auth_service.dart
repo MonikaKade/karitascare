@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/auth/user_role.dart';
@@ -10,18 +13,17 @@ class OtpDispatchResult {
   const OtpDispatchResult({
     required this.phoneNumber,
     this.verificationId,
+    this.resendToken,
     this.isDemoMode = false,
   });
 
   final String phoneNumber;
   final String? verificationId;
+  final int? resendToken;
   final bool isDemoMode;
 }
 
 /// Patient authentication service supporting Firebase Auth + local demo fallback.
-///
-/// TODO(BE-Rinanta): Hubungkan seluruh flow auth pasien ke Cloud Firestore
-/// (`users/{uid}` + `fcm_token`) setelah `flutterfire configure` selesai.
 class PatientAuthService {
   const PatientAuthService();
 
@@ -70,18 +72,9 @@ class PatientAuthService {
         throw StateError('Akun Anda sedang dinonaktifkan oleh admin RS.');
       }
 
-      return UserSession(
-        uid: user.uid,
-        fullName:
-            (data?['full_name'] as String?) ??
-            user.displayName ??
-            'Pasien Karitas',
-        email: user.email,
-        phoneNumber: data?['phone_number'] as String?,
-        noRmRs: data?['no_rm_rs'] as String?,
-        role: role,
-        isActive: isActive,
-      );
+      await syncFcmToken(user.uid);
+
+      return _sessionFromUserDoc(user, data, role, isActive);
     } on FirebaseAuthException catch (e) {
       throw StateError(_mapFirebaseAuthError(e));
     }
@@ -122,6 +115,7 @@ class PatientAuthService {
       final user = credential.user!;
       await user.updateDisplayName(fullName.trim());
 
+      final fcmToken = await _fetchFcmTokenSafe();
       await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'role': UserRole.patient.firestoreValue,
@@ -133,6 +127,8 @@ class PatientAuthService {
             : null,
         'birth_date': birthDate != null ? Timestamp.fromDate(birthDate) : null,
         'gender': gender,
+        'active_task_count_today': 0,
+        'fcm_token': fcmToken ?? '',
         'is_active': true,
         'created_at': FieldValue.serverTimestamp(),
       });
@@ -164,7 +160,10 @@ class PatientAuthService {
     }
   }
 
-  Future<OtpDispatchResult> requestPhoneOtp(String phoneNumber) async {
+  Future<OtpDispatchResult> requestPhoneOtp(
+    String phoneNumber, {
+    int? forceResendingToken,
+  }) async {
     final normalized = normalizeIndonesianPhone(phoneNumber);
     if (!_hasFirebase) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -175,12 +174,49 @@ class PatientAuthService {
       );
     }
 
-    // TODO(BE-Rinanta): Sambungkan verifyPhoneNumber callback saat Firebase Phone Auth aktif.
-    return OtpDispatchResult(
+    final completer = Completer<OtpDispatchResult>();
+    await FirebaseAuth.instance.verifyPhoneNumber(
       phoneNumber: normalized,
-      verificationId: 'pending-firebase-phone-auth',
-      isDemoMode: false,
+      forceResendingToken: forceResendingToken,
+      timeout: const Duration(seconds: 60),
+      verificationCompleted: (PhoneAuthCredential credential) async {
+        // Android auto-retrieval; sign in silently if caller hasn't received codeSent yet.
+        try {
+          await FirebaseAuth.instance.signInWithCredential(credential);
+        } catch (_) {
+          // Handled via manual OTP fallback if needed.
+        }
+      },
+      verificationFailed: (FirebaseAuthException e) {
+        if (!completer.isCompleted) {
+          completer.completeError(StateError(_mapFirebaseAuthError(e)));
+        }
+      },
+      codeSent: (String verificationId, int? resendToken) {
+        if (!completer.isCompleted) {
+          completer.complete(
+            OtpDispatchResult(
+              phoneNumber: normalized,
+              verificationId: verificationId,
+              resendToken: resendToken,
+              isDemoMode: false,
+            ),
+          );
+        }
+      },
+      codeAutoRetrievalTimeout: (String verificationId) {
+        if (!completer.isCompleted) {
+          completer.complete(
+            OtpDispatchResult(
+              phoneNumber: normalized,
+              verificationId: verificationId,
+              isDemoMode: false,
+            ),
+          );
+        }
+      },
     );
+    return completer.future;
   }
 
   Future<UserSession> verifyPhoneOtp({
@@ -211,15 +247,122 @@ class PatientAuthService {
         credential,
       );
       final user = userCred.user!;
-      return UserSession(
-        uid: user.uid,
-        fullName: user.displayName ?? 'Pasien Karitas',
-        phoneNumber: user.phoneNumber ?? phoneNumber,
-        role: UserRole.patient,
+      final normalizedPhone = normalizeIndonesianPhone(
+        user.phoneNumber ?? phoneNumber,
       );
+      final userRef = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid);
+      final doc = await userRef.get();
+
+      if (!doc.exists) {
+        final fcmToken = await _fetchFcmTokenSafe();
+        final fallbackName =
+            (user.displayName != null && user.displayName!.trim().isNotEmpty)
+            ? user.displayName!.trim()
+            : 'Pasien Karitas';
+        await userRef.set({
+          'uid': user.uid,
+          'role': UserRole.patient.firestoreValue,
+          'full_name': fallbackName,
+          'phone_number': normalizedPhone,
+          'email': user.email ?? '',
+          'no_rm_rs': null,
+          'birth_date': null,
+          'gender': null,
+          'active_task_count_today': 0,
+          'fcm_token': fcmToken ?? '',
+          'is_active': true,
+          'created_at': FieldValue.serverTimestamp(),
+        });
+        return UserSession(
+          uid: user.uid,
+          fullName: fallbackName,
+          email: user.email,
+          phoneNumber: normalizedPhone,
+          role: UserRole.patient,
+        );
+      }
+
+      final data = doc.data();
+      final role =
+          UserRole.fromString(data?['role'] as String?) ?? UserRole.patient;
+      final isActive = (data?['is_active'] as bool?) ?? true;
+      if (!isActive) {
+        await FirebaseAuth.instance.signOut();
+        throw StateError('Akun Anda sedang dinonaktifkan oleh admin RS.');
+      }
+
+      await syncFcmToken(user.uid);
+      return _sessionFromUserDoc(user, data, role, isActive);
     } on FirebaseAuthException catch (e) {
       throw StateError(_mapFirebaseAuthError(e));
     }
+  }
+
+  /// Reads the current FCM token and stores it on `users/{uid}.fcm_token`.
+  Future<void> syncFcmToken(String uid) async {
+    if (!_hasFirebase || uid.startsWith('demo-')) return;
+    final token = await _fetchFcmTokenSafe();
+    if (token == null || token.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'fcm_token': token,
+      });
+    } catch (_) {
+      // Ignore transient Firestore/network failures during token sync.
+    }
+  }
+
+  /// Subscribes to FCM token refresh events and persists updates to `users/{uid}`.
+  StreamSubscription<String>? listenFcmTokenRefresh(String uid) {
+    if (!_hasFirebase || uid.startsWith('demo-')) return null;
+    try {
+      return FirebaseMessaging.instance.onRegistered.listen((token) async {
+        if (token.isEmpty) return;
+        try {
+          await FirebaseFirestore.instance.collection('users').doc(uid).update({
+            'fcm_token': token,
+          });
+        } catch (_) {
+          // Ignore transient token refresh failures.
+        }
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _fetchFcmTokenSafe() async {
+    try {
+      // ignore: deprecated_member_use
+      return await FirebaseMessaging.instance.getToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  UserSession _sessionFromUserDoc(
+    User user,
+    Map<String, dynamic>? data,
+    UserRole role,
+    bool isActive,
+  ) {
+    final birthTs = data?['birth_date'];
+    return UserSession(
+      uid: user.uid,
+      fullName:
+          (data?['full_name'] as String?) ??
+          user.displayName ??
+          'Pasien Karitas',
+      email: (data?['email'] as String?) ?? user.email,
+      phoneNumber: (data?['phone_number'] as String?) ?? user.phoneNumber,
+      noRmRs: data?['no_rm_rs'] as String?,
+      birthDate: birthTs is Timestamp ? birthTs.toDate() : null,
+      gender: data?['gender'] as String?,
+      role: role,
+      isActive: isActive,
+    );
   }
 
   String _mapFirebaseAuthError(FirebaseAuthException e) {

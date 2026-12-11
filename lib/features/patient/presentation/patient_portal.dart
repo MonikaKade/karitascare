@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -16,6 +17,7 @@ import '../../../core/auth/auth_session.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/design_system.dart';
+import '../../auth/data/patient_auth_service.dart';
 import '../data/patient_home_repository.dart';
 import '../data/patient_portal_repository.dart';
 import '../domain/patient_models.dart';
@@ -44,6 +46,8 @@ class _PatientPortalState extends State<PatientPortal> {
   final notices = <String>[];
   final liveNotices = ValueNotifier<Map<String, String>>(<String, String>{});
   StreamSubscription<RemoteMessage>? foregroundMessages, openedMessages;
+  StreamSubscription<String>? fcmTokenRefreshSub;
+  final _authService = const PatientAuthService();
   int activeAddress = 0;
   late String name = widget.session.fullName;
   late String phone = widget.session.phoneNumber ?? '';
@@ -58,6 +62,8 @@ class _PatientPortalState extends State<PatientPortal> {
     if (demo) {
       addresses.add(PatientAddress('Rumah (contoh)', 'Alamat sintetis untuk pengujian', config.hospitalLatitude + .01, config.hospitalLongitude));
     } else if (Firebase.apps.isNotEmpty) {
+      _authService.syncFcmToken(widget.session.uid);
+      fcmTokenRefreshSub = _authService.listenFcmTokenRefresh(widget.session.uid);
       foregroundMessages = FirebaseMessaging.onMessage.listen((message) => receiveMessage(message));
       openedMessages = FirebaseMessaging.onMessageOpenedApp.listen((message) => receiveMessage(message, navigate: true));
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -70,6 +76,7 @@ class _PatientPortalState extends State<PatientPortal> {
   }
   @override
   void dispose() {
+    fcmTokenRefreshSub?.cancel();
     foregroundMessages?.cancel();
     openedMessages?.cancel();
     liveNotices.dispose();
@@ -86,7 +93,37 @@ class _PatientPortalState extends State<PatientPortal> {
       if (navigate && mounted) await open(realOrder(id));
     } catch (_) { /* Reject inaccessible or foreign booking notifications. */ }
   }
-  Widget realOrder(String id) => live('Detail Pesanan', repository.booking(id), (data) => data == null ? const Center(child: Text('Pesanan tidak tersedia')) : listBody([Text('${data['package_name'] ?? ''}'), ...timeline('${data['status']}'), Text('Petugas: ${data['assigned_staff_name'] ?? 'Belum ditugaskan'}'), Text('Peran: ${data['assigned_staff_role'] ?? '-'}'), Text('Status pembayaran: ${data['payment_summary'] is Map ? (data['payment_summary'] as Map)['status'] ?? '-' : '-'}')]));
+  Widget realOrder(String id) => live('Detail Pesanan', repository.booking(id), (data) {
+    if (data == null) return const Center(child: Text('Pesanan tidak tersedia'));
+    final status = '${data['status'] ?? ''}';
+    final pricing = data['pricing'] is Map ? data['pricing'] as Map : const <String, dynamic>{};
+    final paymentSummary = data['payment_summary'] is Map ? data['payment_summary'] as Map : const <String, dynamic>{};
+    final grandTotal = (pricing['grand_total'] as num?)?.toInt() ?? 0;
+    final payStatus = '${paymentSummary['status'] ?? 'unpaid'}';
+    final payMethod = '${paymentSummary['method'] ?? 'cod'}';
+    return listBody([
+      Text('${data['booking_number'] ?? id}', style: Theme.of(context).textTheme.labelLarge),
+      Text('${data['package_name'] ?? ''}', style: Theme.of(context).textTheme.titleLarge),
+      gap(),
+      ...timeline(status),
+      gap(),
+      Text('Petugas: ${data['assigned_staff_name'] ?? 'Belum ditugaskan'}'),
+      if (data['courier_name'] != null) Text('Kurir: ${data['courier_name']}'),
+      Text('Total tagihan: ${rupiah(grandTotal)}'),
+      Text('Metode pembayaran: ${payMethod.toUpperCase()} ($payStatus)'),
+      if (status == 'waiting_payment' && payStatus == 'unpaid') ...[
+        gap(),
+        PrimaryButton(
+          label: 'Bayar / Upload Bukti QRIS',
+          onPressed: () => open(_LivePaymentPage(
+            bookingId: id,
+            total: grandTotal,
+            repository: repository,
+          )),
+        ),
+      ],
+    ]);
+  });
   double distance(PatientAddress a) => distanceKm(config.hospitalLatitude, config.hospitalLongitude, a.latitude, a.longitude);
   void message(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   Future<void> open(Widget page) async {
@@ -117,14 +154,48 @@ class _PatientPortalState extends State<PatientPortal> {
       onAddresses: () => open(addressPage()), onCatalog: (title) { final category = patientCategories.entries.firstWhere((e) => e.value == title).key; open(catalog(category)); },
       onOrders: () => open(orderPage()), onNotifications: () => open(notificationPage()), onProfile: () => open(profilePage()));
     if (demo) return home(_HomeData(PatientHomeData(addresses: addresses.isEmpty ? [] : [addresses[activeAddress].label], promo: 'Contoh promo 5% — bukan penawaran resmi', promoBadge: 'DEMO 5%', booking: active == null ? null : PatientBookingSummary(service: active.package.name, status: bookingLabel(active.status)))));
-    return StreamBuilder<List<Map<String,dynamic>>>(stream: _homeOrders, builder: (context,snapshot) {
-      if (snapshot.hasError) return home(const UnavailablePatientHomeRepository());
-      if (!snapshot.hasData) return home(const _HomeData(PatientHomeData(loading: true, addressesAvailable: false, promoAvailable: false)));
-      final row = firstOrNull(snapshot.data!.where((r) => !isFinished('${r['status']}')));
-      return home(_HomeData(PatientHomeData(addressesAvailable: false, promoAvailable: false, booking: row == null ? null : PatientBookingSummary(service: '${row['package_name'] ?? 'Pesanan'}', status: bookingLabel('${row['status']}')))));
-    });
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: _homeOrders,
+      builder: (context, orderSnap) {
+        if (orderSnap.hasError) return home(const UnavailablePatientHomeRepository());
+        if (!orderSnap.hasData) return home(const _HomeData(PatientHomeData(loading: true)));
+        final row = firstOrNull(orderSnap.data!.where((r) => !isFinished('${r['status']}')));
+        return StreamBuilder<List<PatientAddress>>(
+          stream: _homeAddresses,
+          builder: (context, addrSnap) {
+            final addressLabels = (addrSnap.data ?? const <PatientAddress>[]).map((a) => a.label).toList();
+            return StreamBuilder<List<PatientPromo>>(
+              stream: _homePromos,
+              builder: (context, promoSnap) {
+                final topPromo = firstOrNull(promoSnap.data ?? const <PatientPromo>[]);
+                final badge = topPromo == null
+                    ? null
+                    : (topPromo.discountType == 'percentage'
+                        ? '${topPromo.discountValue}%'
+                        : 'PROMO');
+                return home(_HomeData(PatientHomeData(
+                  addresses: addressLabels,
+                  addressesAvailable: !addrSnap.hasError,
+                  promo: topPromo?.title,
+                  promoBadge: badge,
+                  promoAvailable: !promoSnap.hasError,
+                  booking: row == null
+                      ? null
+                      : PatientBookingSummary(
+                          service: '${row['package_name'] ?? 'Pesanan'}',
+                          status: bookingLabel('${row['status']}'),
+                        ),
+                )));
+              },
+            );
+          },
+        );
+      },
+    );
   }
   late final _homeOrders = repository.patientDocuments('bookings');
+  late final _homeAddresses = repository.watchAddresses();
+  late final _homePromos = repository.watchActivePromos();
 
   Widget catalog(String category) {
     Widget content(List<PatientPackage> packages) => packages.isEmpty ? const Center(child: Text('Belum ada paket aktif')) : listBody([
@@ -134,10 +205,101 @@ class _PatientPortalState extends State<PatientPortal> {
     if (demo) return Scaffold(appBar: AppBar(title: Text(patientCategories[category]!)), body: content(demoPackages.where((p) => p.category == category).toList()));
     return live(patientCategories[category]!, repository.packages(category), content);
   }
-  Widget detail(PatientPackage p) => page('Detail Paket', [Text(p.name, style: Theme.of(context).textTheme.headlineSmall), gap(), Text(p.description), gap(), Text('Tarif dasar: ${rupiah(p.price)}'), Text('Dokumen: ${p.needsDocument ? p.document : 'Tidak diwajibkan menurut data paket'}'), gap(), PrimaryButton(label: 'Pesan Sekarang', onPressed: () => open(demo ? bookingForm(p) : unavailable('Pemesanan', 'Kontrak pembuatan booking, alamat dan pembayaran belum terverifikasi. Tidak ada pesanan yang dikirim.')))]);
+  Widget detail(PatientPackage p) => page('Detail Paket', [
+    Text(p.name, style: Theme.of(context).textTheme.headlineSmall),
+    gap(),
+    Text(p.description),
+    gap(),
+    Text('Tarif dasar: ${rupiah(p.price)}'),
+    Text('Dokumen: ${p.needsDocument ? p.document : 'Tidak diwajibkan menurut data paket'}'),
+    gap(),
+    PrimaryButton(
+      label: 'Pesan Sekarang',
+      onPressed: () => open(
+        demo
+            ? bookingForm(p)
+            : _LiveBookingForm(
+                package: p,
+                repository: repository,
+                onManageAddresses: () => open(addressPage()),
+              ),
+      ),
+    ),
+  ]);
 
   Widget addressPage() {
-    if (!demo) return unavailable('Alamat tersimpan', 'Kontrak penyimpanan alamat pasien belum tersedia di source backend.');
+    if (!demo) {
+      return live('Alamat Tersimpan', repository.watchAddresses(), (liveAddresses) => listBody([
+        for (final addr in liveAddresses)
+          Card(
+            child: ListTile(
+              leading: Icon(addr.isPrimary ? Icons.check_circle : Icons.location_on_outlined),
+              title: Text(addr.label),
+              subtitle: Text('${addr.fullAddress}\n${addr.distanceFromRsKm.toStringAsFixed(2)} km dari RS'),
+              onTap: () async {
+                try {
+                  await repository.setPrimaryAddress(addr.id);
+                } catch (e) {
+                  if (mounted) message('Gagal memperbarui alamat utama.');
+                }
+              },
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit),
+                    onPressed: () async {
+                      final result = await Navigator.of(context).push<PatientAddress>(
+                        MaterialPageRoute(builder: (_) => _AddressEditor(initial: addr)),
+                      );
+                      if (result != null && mounted) {
+                        await repository.saveAddress(
+                          addressId: addr.id,
+                          label: result.label,
+                          fullAddress: result.fullAddress,
+                          district: result.district,
+                          latitude: result.latitude,
+                          longitude: result.longitude,
+                          isPrimary: addr.isPrimary,
+                        );
+                      }
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      await repository.deleteAddress(addr.id);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (liveAddresses.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: Text('Belum ada alamat tersimpan. Tambahkan alamat kunjungan Anda.'),
+          ),
+        PrimaryButton(
+          label: 'Tambah alamat',
+          onPressed: () async {
+            final result = await Navigator.of(context).push<PatientAddress>(
+              MaterialPageRoute(builder: (_) => const _AddressEditor()),
+            );
+            if (result != null && mounted) {
+              await repository.saveAddress(
+                label: result.label,
+                fullAddress: result.fullAddress,
+                district: result.district,
+                latitude: result.latitude,
+                longitude: result.longitude,
+                isPrimary: liveAddresses.isEmpty,
+              );
+            }
+          },
+        ),
+      ]));
+    }
     return StatefulBuilder(builder: (context, update) => page('Alamat tersimpan', [
       for (var i = 0; i < addresses.length; i++) Card(child: ListTile(leading: Icon(i == activeAddress ? Icons.check_circle : Icons.location_on_outlined), title: Text(addresses[i].label), subtitle: Text('${addresses[i].fullAddress}\n${distance(addresses[i]).toStringAsFixed(2)} km (garis lurus)'), onTap: () { activeAddress = i; update(() {}); }, trailing: IconButton(icon: const Icon(Icons.edit), onPressed: () async { final result = await Navigator.of(context).push<PatientAddress>(MaterialPageRoute(builder: (_) => _AddressEditor(initial: addresses[i]))); if (result != null && context.mounted) update(() => addresses[i] = result); }))),
       PrimaryButton(label: 'Tambah alamat', onPressed: () async { final result = await Navigator.of(context).push<PatientAddress>(MaterialPageRoute(builder: (_) => const _AddressEditor())); if (result != null && context.mounted) update(() { addresses.add(result); activeAddress = addresses.length - 1; }); }),
@@ -181,7 +343,60 @@ class _PatientPortalState extends State<PatientPortal> {
     for (final item in messages.entries) ListTile(title: Text(item.value), onTap: () => open(realOrder(item.key))),
   ]));
   Widget profilePage() {
-    if (!demo) return live('Profil Pasien', repository.profile(), (row) => listBody([Text('${row?['full_name'] ?? name}'), Text('${row?['phone_number'] ?? phone}'), Text('${row?['no_rm_rs'] ?? rm}'), Text('${row?['birth_date'] ?? '-'}'), Text('${row?['gender'] ?? '-'}'), const Text('Edit profil menunggu kontrak backend.'), ListTile(title: const Text('Alamat tersimpan'), onTap: () => open(addressPage())), ListTile(title: const Text('Rekam Medis & Hasil Lab'), onTap: () => open(records())), ListTile(title: const Text('Notifikasi'), onTap: () => open(notificationPage()))]));
+    if (!demo) {
+      return live('Profil Pasien', repository.profile(), (row) {
+        final fullName = '${row?['full_name'] ?? name}';
+        final phoneNumber = '${row?['phone_number'] ?? phone}';
+        final noRm = '${row?['no_rm_rs'] ?? rm}';
+        final rawGender = row?['gender'] as String?;
+        final genderLabel = rawGender == 'L'
+            ? 'Laki-laki'
+            : rawGender == 'P'
+                ? 'Perempuan'
+                : 'Tidak diisi';
+        final birthTs = row?['birth_date'];
+        final birthDate = birthTs is Timestamp ? birthTs.toDate() : null;
+        return listBody([
+          Text(fullName, style: Theme.of(context).textTheme.titleLarge),
+          Text(phoneNumber),
+          Text('No. RM RS: ${noRm.isEmpty ? '-' : noRm}'),
+          Text('Tanggal lahir: ${birthDate == null ? '-' : birthDate.toLocal().toString().split(' ').first}'),
+          Text('Jenis kelamin: $genderLabel'),
+          gap(),
+          PrimaryButton(
+            label: 'Edit Profil',
+            onPressed: () async {
+              final result = await Navigator.of(context).push<_ProfileValues>(
+                MaterialPageRoute(
+                  builder: (_) => _ProfileEditor(
+                    initial: _ProfileValues(fullName, phoneNumber, noRm, genderLabel, birthDate),
+                  ),
+                ),
+              );
+              if (result != null && mounted) {
+                final mappedGender = result.gender == 'Laki-laki'
+                    ? 'L'
+                    : result.gender == 'Perempuan'
+                        ? 'P'
+                        : null;
+                await repository.updateProfile(
+                  fullName: result.name,
+                  phoneNumber: result.phone,
+                  noRmRs: result.rm,
+                  gender: mappedGender,
+                  birthDate: result.birth,
+                );
+                if (mounted) message('Profil berhasil diperbarui.');
+              }
+            },
+          ),
+          const Divider(),
+          ListTile(title: const Text('Alamat tersimpan'), onTap: () => open(addressPage())),
+          ListTile(title: const Text('Rekam Medis & Hasil Lab'), onTap: () => open(records())),
+          ListTile(title: const Text('Notifikasi'), onTap: () => open(notificationPage())),
+        ]);
+      });
+    }
     return StatefulBuilder(builder: (context, update) => page('Profil Pasien', [Text(name), Text(phone.isEmpty ? 'Nomor HP belum diisi' : phone), Text('No. RM: $rm'), Text('Tanggal lahir: ${birth == null ? '-' : birth!.toLocal().toString().split(' ').first}'), Text('Jenis kelamin: $gender'), PrimaryButton(label: 'Edit profil demo', onPressed: () async { final result = await Navigator.of(context).push<_ProfileValues>(MaterialPageRoute(builder: (_) => _ProfileEditor(initial: _ProfileValues(name,phone,rm,gender,birth)))); if (result != null && context.mounted) update(() { name=result.name; phone=result.phone; rm=result.rm; gender=result.gender; birth=result.birth; }); }), ListTile(title: const Text('Kelola alamat'), onTap: () => open(addressPage())), ListTile(title: const Text('Rekam Medis & Hasil Lab'), onTap: () => open(records())), ListTile(title: const Text('Notifikasi'), onTap: () => open(notificationPage()))]));
   }
 }
@@ -243,24 +458,37 @@ class _AddressEditorState extends State<_AddressEditor> {
 }
 
 class _AttachmentPicker extends StatefulWidget {
-  const _AttachmentPicker({required this.title,required this.requiredDocument,required this.onChanged});
+  const _AttachmentPicker({
+    required this.title,
+    required this.requiredDocument,
+    this.onChanged,
+    this.onFileChanged,
+  });
   final String title;
   final bool requiredDocument;
-  final ValueChanged<String?> onChanged;
+  final ValueChanged<String?>? onChanged;
+  final void Function(String? name, Uint8List? bytes)? onFileChanged;
   @override
   State<_AttachmentPicker> createState() => _AttachmentPickerState();
 }
 class _AttachmentPickerState extends State<_AttachmentPicker> {
   String? name;
   Uint8List? preview;
+  void _notify(String? nextName, Uint8List? nextBytes) {
+    widget.onChanged?.call(nextName);
+    widget.onFileChanged?.call(nextName, nextBytes);
+  }
   Future<void> photo(ImageSource source) async {
     try {
       final image = await ImagePicker().pickImage(source:source,imageQuality:75,maxWidth:1600);
       if(image==null) return;
       if(await image.length()>10*1024*1024) throw StateError('File terlalu besar');
       final bytes=await image.readAsBytes();
-      if(mounted) setState((){name=image.name;preview=bytes;widget.onChanged(name);});
-    }catch(_){if(mounted) showMessage(context,'Foto tidak dapat dibuka. Gunakan file contoh maksimal 10 MB.');}
+      if(mounted) {
+        setState((){name=image.name;preview=bytes;});
+        _notify(name, bytes);
+      }
+    }catch(_){if(mounted) showMessage(context,'Foto tidak dapat dibuka. Gunakan file maksimal 10 MB.');}
   }
   Future<void> file() async {
     try {
@@ -270,13 +498,17 @@ class _AttachmentPickerState extends State<_AttachmentPicker> {
       if (fileSize == null || fileSize > 10 * 1024 * 1024) {
         throw StateError('Ukuran file tidak valid atau terlalu besar');
       }
-      final bytes=selected.extension?.toLowerCase()=='pdf'?null:await selected.readAsBytes();
-      if(mounted) setState((){name=selected.name;preview=bytes;widget.onChanged(name);});
+      final bytes = await selected.readAsBytes();
+      final isPdf = selected.extension?.toLowerCase() == 'pdf';
+      if(mounted) {
+        setState((){name=selected.name;preview=isPdf?null:bytes;});
+        _notify(name, bytes);
+      }
     }catch(_){if(mounted) showMessage(context,'File tidak dapat dibuka. Maksimal 10 MB.');}
   }
   @override
   Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    ImageUploadBox(title:widget.title,subtitle:'Lampiran contoh lokal, tidak dikirim ke server.',isRequired:widget.requiredDocument,selectedFileName:name,onPickCamera:()=>photo(ImageSource.camera),onPickGallery:()=>photo(ImageSource.gallery),onRemove:()=>setState((){name=null;preview=null;widget.onChanged(null); })),
+    ImageUploadBox(title:widget.title,subtitle:'Format PDF/JPG/PNG, maksimal 10 MB.',isRequired:widget.requiredDocument,selectedFileName:name,onPickCamera:()=>photo(ImageSource.camera),onPickGallery:()=>photo(ImageSource.gallery),onRemove:(){setState((){name=null;preview=null;}); _notify(null, null);}),
     TextButton.icon(onPressed:file,icon:const Icon(Icons.attach_file),label:const Text('Pilih file PDF / gambar')),
     if(preview!=null) Image.memory(preview!,height:140,fit:BoxFit.contain,errorBuilder:(_,_,_)=>const Text('Pratinjau gambar gagal dibuka')),
   ]);
@@ -395,4 +627,485 @@ class _ProfileEditorState extends State<_ProfileEditor>{
     DropdownButtonFormField<String>(initialValue:gender.isEmpty?null:gender,decoration:const InputDecoration(labelText:'Jenis kelamin'),items:const [DropdownMenuItem(value:'Laki-laki',child:Text('Laki-laki')),DropdownMenuItem(value:'Perempuan',child:Text('Perempuan')),DropdownMenuItem(value:'Tidak diisi',child:Text('Tidak diisi'))],onChanged:(v)=>setState(()=>gender=v??'')),
     const SizedBox(height:16),PrimaryButton(label:'Simpan profil',onPressed:(){if(key.currentState!.validate())Navigator.pop(context,_ProfileValues(name.text.trim(),phone.text.trim(),rm.text.trim(),gender,birth));}),
   ]))));
+}
+
+class _LiveBookingForm extends StatefulWidget {
+  const _LiveBookingForm({
+    required this.package,
+    required this.repository,
+    required this.onManageAddresses,
+  });
+
+  final PatientPackage package;
+  final PatientPortalRepository repository;
+  final Future<void> Function() onManageAddresses;
+
+  @override
+  State<_LiveBookingForm> createState() => _LiveBookingFormState();
+}
+
+class _LiveBookingFormState extends State<_LiveBookingForm> {
+  final _key = GlobalKey<FormState>();
+  final _notes = TextEditingController();
+  String? _selectedAddressId;
+  DateTime? _schedule;
+  String? _docName;
+  Uint8List? _docBytes;
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.package;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Form Booking')),
+      body: SafeArea(
+        child: StreamBuilder<PatientGlobalConfig>(
+          stream: widget.repository.watchGlobalConfig(),
+          builder: (context, configSnap) {
+            final config = configSnap.data;
+            return StreamBuilder<List<PatientAddress>>(
+              stream: widget.repository.watchAddresses(),
+              builder: (context, addrSnap) {
+                if (config == null || !addrSnap.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final addresses = addrSnap.data!;
+                PatientAddress? activeAddr;
+                if (addresses.isNotEmpty) {
+                  activeAddr = addresses.firstWhere(
+                    (a) => a.id == _selectedAddressId,
+                    orElse: () => addresses.first,
+                  );
+                }
+                final distance = activeAddr == null
+                    ? null
+                    : distanceKm(
+                        config.hospitalLatitude,
+                        config.hospitalLongitude,
+                        activeAddr.latitude,
+                        activeAddr.longitude,
+                      );
+                final withinRadius =
+                    distance != null &&
+                    isWithinServiceRadius(distance, config.maxServiceRadiusKm);
+
+                return Form(
+                  key: _key,
+                  child: ListView(
+                    padding: AppSpacing.pagePadding,
+                    children: [
+                      Text(p.name, style: Theme.of(context).textTheme.titleLarge),
+                      const SizedBox(height: 12),
+                      if (addresses.isNotEmpty)
+                        DropdownButtonFormField<String>(
+                          initialValue: activeAddr!.id,
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Alamat kunjungan'),
+                          items: [
+                            for (final a in addresses)
+                              DropdownMenuItem(
+                                value: a.id,
+                                child: Text(a.label, overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _selectedAddressId = v),
+                        ),
+                      TextButton(
+                        onPressed: widget.onManageAddresses,
+                        child: const Text('Kelola alamat'),
+                      ),
+                      if (distance != null)
+                        Text('Jarak dari RS: ${distance.toStringAsFixed(2)} km'),
+                      if (distance != null && !withinRadius)
+                        Text(
+                          'Di luar radius layanan (${config.maxServiceRadiusKm} km)',
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      if (p.isPharmacy && distance != null)
+                        Text(
+                          'Estimasi ongkir: ${rupiah(shippingCost(distance, config.pharmacyRatePerKm))}',
+                        ),
+                      if (!p.isPharmacy)
+                        DateTimePickerField(
+                          label: 'Tanggal & jam kunjungan',
+                          value: _schedule,
+                          pickTime: true,
+                          firstDate: DateTime(
+                            DateTime.now().year,
+                            DateTime.now().month,
+                            DateTime.now().day,
+                          ),
+                          onChanged: (v) => setState(() => _schedule = v),
+                        ),
+                      const SizedBox(height: 12),
+                      CustomTextField(
+                        controller: _notes,
+                        label: p.isOtc
+                            ? 'Daftar kebutuhan obat / alkes OTC'
+                            : 'Keluhan / catatan',
+                        maxLines: 4,
+                        validator: p.isOtc ? requiredText : null,
+                      ),
+                      if (p.needsDocument) ...[
+                        const SizedBox(height: 12),
+                        _AttachmentPicker(
+                          title: p.document,
+                          requiredDocument: true,
+                          onFileChanged: (n, b) => setState(() {
+                            _docName = n;
+                            _docBytes = b;
+                          }),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      PrimaryButton(
+                        label: 'Lanjut ke checkout',
+                        onPressed: () {
+                          if (!_key.currentState!.validate()) return;
+                          if (activeAddr == null || distance == null) {
+                            showMessage(context, 'Pilih atau tambah alamat dahulu.');
+                            return;
+                          }
+                          if (!withinRadius) {
+                            showMessage(context, 'Alamat di luar radius layanan.');
+                            return;
+                          }
+                          if (!p.isPharmacy &&
+                              (_schedule == null || !_schedule!.isAfter(DateTime.now()))) {
+                            showMessage(context, 'Pilih jadwal di masa mendatang.');
+                            return;
+                          }
+                          if (p.needsDocument &&
+                              (_docName == null || _docBytes == null)) {
+                            showMessage(context, 'Dokumen wajib dilampirkan.');
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => _LiveCheckoutPage(
+                                package: p,
+                                address: activeAddr!,
+                                config: config,
+                                distanceKmValue: distance,
+                                scheduledAt: _schedule ?? DateTime.now(),
+                                notes: _notes.text.trim(),
+                                docName: _docName,
+                                docBytes: _docBytes,
+                                repository: widget.repository,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveCheckoutPage extends StatefulWidget {
+  const _LiveCheckoutPage({
+    required this.package,
+    required this.address,
+    required this.config,
+    required this.distanceKmValue,
+    required this.scheduledAt,
+    required this.notes,
+    required this.docName,
+    required this.docBytes,
+    required this.repository,
+  });
+
+  final PatientPackage package;
+  final PatientAddress address;
+  final PatientGlobalConfig config;
+  final double distanceKmValue;
+  final DateTime scheduledAt;
+  final String notes;
+  final String? docName;
+  final Uint8List? docBytes;
+  final PatientPortalRepository repository;
+
+  @override
+  State<_LiveCheckoutPage> createState() => _LiveCheckoutPageState();
+}
+
+class _LiveCheckoutPageState extends State<_LiveCheckoutPage> {
+  PatientPromo? _selectedPromo;
+  String _method = 'cod';
+  String? _proofName;
+  Uint8List? _proofBytes;
+  bool _submitting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.package;
+    final shipping = p.isPharmacy
+        ? shippingCost(widget.distanceKmValue, widget.config.pharmacyRatePerKm)
+        : 0;
+    final subtotal = p.price ?? 0;
+    final discount = (!p.isPharmacy && _selectedPromo != null)
+        ? _selectedPromo!.computeDiscount(subtotal, p.category)
+        : 0;
+    final total = p.isPharmacy ? null : (subtotal + shipping - discount);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ringkasan Checkout')),
+      body: SafeArea(
+        child: StreamBuilder<List<PatientPromo>>(
+          stream: widget.repository.watchActivePromos(),
+          builder: (context, promoSnap) {
+            final promos = (promoSnap.data ?? const <PatientPromo>[])
+                .where((pr) => pr.isEligibleFor(subtotal, p.category))
+                .toList();
+
+            return ListView(
+              padding: AppSpacing.pagePadding,
+              children: [
+                Text(p.name, style: Theme.of(context).textTheme.titleLarge),
+                Text(widget.address.fullAddress),
+                if (!p.isPharmacy)
+                  Text('Jadwal: ${widget.scheduledAt.toLocal()}'),
+                if (widget.docName != null)
+                  Text('Dokumen: ${widget.docName}'),
+                const SizedBox(height: 12),
+                if (!p.isPharmacy && promos.isNotEmpty) ...[
+                  const Text('Pilih Promo Tersedia', style: TextStyle(fontWeight: FontWeight.w600)),
+                  for (final promo in promos)
+                    Card(
+                      child: ListTile(
+                        leading: Icon(
+                          _selectedPromo?.id == promo.id
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                        ),
+                        title: Text('${promo.code} • ${promo.title}'),
+                        subtitle: Text(
+                          'Potongan ${rupiah(promo.computeDiscount(subtotal, p.category))}',
+                        ),
+                        onTap: () => setState(() {
+                          _selectedPromo =
+                              _selectedPromo?.id == promo.id ? null : promo;
+                        }),
+                      ),
+                    ),
+                ],
+                if (!p.isPharmacy) ...[
+                  const SizedBox(height: 12),
+                  const Text('Metode Pembayaran', style: TextStyle(fontWeight: FontWeight.w600)),
+                  ListTile(
+                    leading: Icon(
+                      _method == 'cod'
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: const Text('Tunai di Tempat (COD)'),
+                    onTap: () => setState(() => _method = 'cod'),
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      _method == 'qris'
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: const Text('QRIS RS Karitas Weetabula'),
+                    onTap: () => setState(() => _method = 'qris'),
+                  ),
+                  if (_method == 'qris') ...[
+                    if (widget.config.hospitalQrisImageUrl.isNotEmpty)
+                      Image.network(widget.config.hospitalQrisImageUrl, height: 180),
+                    _AttachmentPicker(
+                      title: 'Bukti Pembayaran QRIS',
+                      requiredDocument: false,
+                      onFileChanged: (n, b) => setState(() {
+                        _proofName = n;
+                        _proofBytes = b;
+                      }),
+                    ),
+                  ],
+                ],
+                const Divider(),
+                Text('Harga layanan/obat: ${rupiah(p.price)}'),
+                Text('Ongkir: ${rupiah(shipping)}'),
+                Text('Potongan promo: ${rupiah(discount)}'),
+                const SizedBox(height: 4),
+                Text(
+                  'Total: ${rupiah(total)}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (p.isPharmacy)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('Harga obat akan diinput oleh petugas farmasi setelah verifikasi.'),
+                  ),
+                const SizedBox(height: 16),
+                PrimaryButton(
+                  label: _submitting ? 'Memproses...' : 'Buat Pesanan',
+                  onPressed: _submitting
+                      ? null
+                      : () async {
+                          setState(() => _submitting = true);
+                          try {
+                            await widget.repository.createBooking(
+                              package: p,
+                              address: widget.address,
+                              scheduledAt: widget.scheduledAt,
+                              patientNotes: widget.notes,
+                              prescriptionFileName: widget.docName,
+                              prescriptionBytes: widget.docBytes,
+                              promo: _selectedPromo,
+                              paymentMethod: _method,
+                              paymentProofFileName: _proofName,
+                              paymentProofBytes: _proofBytes,
+                            );
+                            if (!context.mounted) return;
+                            await showDialog<void>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Pesanan Berhasil Dibuat'),
+                                content: const Text(
+                                  'Pesanan Anda telah dikirim ke RS Karitas Weetabula. Pantau statusnya di menu Pesanan.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('OK'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (context.mounted) {
+                              Navigator.of(context).popUntil((route) => route.isFirst);
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              showMessage(context, 'Gagal membuat pesanan: $e');
+                            }
+                          } finally {
+                            if (mounted) setState(() => _submitting = false);
+                          }
+                        },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _LivePaymentPage extends StatefulWidget {
+  const _LivePaymentPage({
+    required this.bookingId,
+    required this.total,
+    required this.repository,
+  });
+
+  final String bookingId;
+  final int total;
+  final PatientPortalRepository repository;
+
+  @override
+  State<_LivePaymentPage> createState() => _LivePaymentPageState();
+}
+
+class _LivePaymentPageState extends State<_LivePaymentPage> {
+  String _method = 'qris';
+  String? _proofName;
+  Uint8List? _proofBytes;
+  bool _submitting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pembayaran Tagihan')),
+      body: SafeArea(
+        child: ListView(
+          padding: AppSpacing.pagePadding,
+          children: [
+            Text('Total Tagihan: ${rupiah(widget.total)}', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: Icon(
+                _method == 'cod'
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: const Text('Tunai di Tempat (COD)'),
+              onTap: () => setState(() => _method = 'cod'),
+            ),
+            ListTile(
+              leading: Icon(
+                _method == 'qris'
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: const Text('QRIS'),
+              onTap: () => setState(() => _method = 'qris'),
+            ),
+            if (_method == 'qris')
+              _AttachmentPicker(
+                title: 'Upload Bukti Pembayaran QRIS',
+                requiredDocument: true,
+                onFileChanged: (n, b) => setState(() {
+                  _proofName = n;
+                  _proofBytes = b;
+                }),
+              ),
+            const SizedBox(height: 16),
+            PrimaryButton(
+              label: _submitting ? 'Mengirim...' : 'Konfirmasi Pembayaran',
+              onPressed: _submitting
+                  ? null
+                  : () async {
+                      if (_method == 'qris' &&
+                          (_proofName == null || _proofBytes == null)) {
+                        showMessage(context, 'Lampirkan bukti pembayaran QRIS.');
+                        return;
+                      }
+                      setState(() => _submitting = true);
+                      try {
+                        if (_method == 'qris') {
+                          await widget.repository.submitQrisPaymentProof(
+                            bookingId: widget.bookingId,
+                            amount: widget.total,
+                            fileName: _proofName!,
+                            bytes: _proofBytes!,
+                          );
+                        } else {
+                          await widget.repository.selectCodPaymentForBooking(
+                            bookingId: widget.bookingId,
+                            amount: widget.total,
+                          );
+                        }
+                        if (context.mounted) {
+                          showMessage(context, 'Informasi pembayaran diperbarui.');
+                          Navigator.pop(context);
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          showMessage(context, 'Gagal memperbarui pembayaran: $e');
+                        }
+                      } finally {
+                        if (mounted) setState(() => _submitting = false);
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

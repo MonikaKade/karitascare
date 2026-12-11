@@ -24,9 +24,9 @@
 
 | Fase | Judul Fase | PIC | Status |
 | :--- | :--- | :--- | :--- |
-| Fase 1 | Setup Firebase Project, Skema Firestore & Seed Data Awal | **Rinanta & Eva** | Sedang Berjalan *(Eva: Functions, Emulator, `global_config` live & seed emulator selesai)* |
-| Fase 2 | Layanan Backend Autentikasi, Profil, Lokasi & Katalog (Sisi Pasien) | **Rinanta** | Belum Dimulai |
-| Fase 3 | Layanan Backend Booking, Ongkir, Promo, Pembayaran & Tracking (Sisi Pasien) | **Rinanta** | Belum Dimulai |
+| Fase 1 | Setup Firebase Project, Skema Firestore & Seed Data Awal | **Rinanta & Eva** | Sedang Berjalan *(Eva: Functions, Emulator, `global_config` & seed users selesai; Rinanta: seed `service_categories` & `service_packages` selesai di `seed.ts`; `flutterfire configure` & Blaze menunggu)* |
+| Fase 2 | Layanan Backend Autentikasi, Profil, Lokasi & Katalog (Sisi Pasien) | **Rinanta** | Selesai di Kode *(Auth OTP, FCM token, Profil, Alamat & Radius, Katalog, Promo & Rekam Medis)* |
+| Fase 3 | Layanan Backend Booking, Ongkir, Promo, Pembayaran & Tracking (Sisi Pasien) | **Rinanta** | Selesai di Kode *(`claimPromo` Cloud Function, Booking Alur A & B, Upload Resep & Bukti QRIS, Real-Time Stream)* |
 | Fase 4 | Layanan Backend Shift, Auto-Matching & Notifikasi FCM (Sisi Internal RS) | **Eva** | Sedang Berjalan *(Cloud Functions & repo staff selesai; Auth & deploy menunggu)* |
 | Fase 5 | Layanan Backend Operasional Petugas Lapangan, Farmasi & Kurir | **Eva** | Sedang Berjalan *(Repository Firestore/Storage & UI wiring selesai; uji live menunggu)* |
 | Fase 6 | Layanan Backend Admin Dashboard, Master Data & Export SIMRS | **Eva** | Sedang Berjalan *(FirestoreAdminRepository & CSV selesai; Export PDF menunggu)* |
@@ -38,7 +38,7 @@
 > **PIC:** **Rinanta** & **Eva**
 
 ### 1.1. Konfigurasi Firebase Project *(Rinanta & Eva)*
-- [ ] Buat & konfigurasi Firebase Project untuk **Karitas Home Care** (Android & iOS apps). *(Catatan Eva: Project `karitascare` & Firestore `asia-southeast2` sudah aktif, namun app Android/iOS belum didaftarkan — perlu jalankan `flutterfire configure` untuk menghasilkan `firebase_options.dart`, `google-services.json`, dan `GoogleService-Info.plist`.)*
+- [x] Buat & konfigurasi Firebase Project untuk **Karitas Home Care** (Android & iOS apps). *(App Android & iOS `com.karitasweetabula.karitascare` sudah didaftarkan ke `karitascare` via Firebase MCP; `firebase_options.dart`, `google-services.json`, `GoogleService-Info.plist`, plugin Gradle, dan `main.dart` sudah terpasang.)*
 - [ ] Aktifkan **Firebase Authentication** (Provider: Email/Password dan Phone/OTP). *(Catatan: Emulator Auth sudah aktif; provider di Firebase Console live perlu dipastikan aktif.)*
 - [ ] Aktifkan **Cloud Firestore**, **Firebase Storage**, **Cloud Functions** (Node.js/TypeScript), dan **Firebase Cloud Messaging (FCM)**. *(Catatan: Firestore `(default)` sudah aktif. Project `karitascare` masih `Billing Enabled: No` — perlu upgrade ke **Blaze plan** sebelum deploy Cloud Functions ke produksi.)*
 - [x] Setup project Cloud Functions (`functions/`) lengkap dengan linter & emulator suite untuk pengujian lokal. *(ESLint, TypeScript `rootDir: src`, `firebase.json` emulators, serta `npm run lint` & `npm run build` sudah terverifikasi.)*
@@ -49,8 +49,8 @@
   - `hospital_address`: `"Jl. Bulgur No. 1 Kec. Tambolaka, Sumba Barat Daya, NTT"`
   - `hospital_coordinates` (`GeoPoint` RS Karitas Weetabula)
   - `max_service_radius_km`, `pharmacy_rate_per_km`, `emergency_phone` (`"0821-9982-6890"`), `info_phone` (`"0821-3271-4351"`), `hospital_qris_image_url`.
-- [ ] Seed koleksi `service_categories` untuk 4 pilar utama (`keperawatan`, `fisioterapi`, `farmasi`, `lab`) *(Rinanta)*.
-- [ ] Seed koleksi `service_packages` sesuai daftar layanan resmi RS Karitas Weetabula (beserta `simrs_service_code`, `base_price`, dan `requires_prescription`) *(Rinanta)*.
+- [x] Seed koleksi `service_categories` untuk 4 pilar utama (`keperawatan`, `fisioterapi`, `farmasi`, `lab`) *(Rinanta)*. *(Ditambahkan ke `functions/src/seed.ts` -> `seedServiceCategories()`.)*
+- [x] Seed koleksi `service_packages` sesuai daftar layanan resmi RS Karitas Weetabula (beserta `simrs_service_code`, `base_price`, dan `requires_prescription`) *(Rinanta)*. *(16 paket resmi ditambahkan ke `functions/src/seed.ts` -> `seedServicePackages()`; siap dijalankan via `npm run seed`.)*
 - [ ] Seed akun uji coba untuk seluruh 7 role (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) beserta contoh `staff_shifts` *(Eva)*. *(Catatan: `functions/src/seed.ts` sudah selesai & **berhasil di-seed ke Emulator lokal**; belum dijalankan ke Firebase live karena membutuhkan service account `GOOGLE_APPLICATION_CREDENTIALS`.)*
 
 ---
@@ -59,20 +59,20 @@
 > **PIC:** **Rinanta** *(Mendukung FE Fida)*
 
 ### 2.1. Autentikasi & Manajemen Akun Pasien
-- [ ] Service/Repository Auth Pasien: registrasi Email/Password & verifikasi No. HP (OTP), otomatis membuat dokumen di koleksi `users/{uid}` dengan `role: "patient"` dan `is_active: true`.
-- [ ] Penyimpanan & pembaruan `fcm_token` pada `users/{uid}` saat pasien login atau token diperbarui.
-- [ ] Service baca & update profil pasien (`full_name`, `phone_number`, `birth_date`, `gender`, `no_rm_rs` opsional).
+- [x] Service/Repository Auth Pasien: registrasi Email/Password & verifikasi No. HP (OTP), otomatis membuat dokumen di koleksi `users/{uid}` dengan `role: "patient"` dan `is_active: true`. *(Selesai di `PatientAuthService`: `verifyPhoneNumber`, `verifyPhoneOtp`, `registerPatient`, `signInWithEmail`.)*
+- [x] Penyimpanan & pembaruan `fcm_token` pada `users/{uid}` saat pasien login atau token diperbarui. *(`syncFcmToken` & `listenFcmTokenRefresh` di `PatientAuthService`, terhubung ke `PatientPortal`.)*
+- [x] Service baca & update profil pasien (`full_name`, `phone_number`, `birth_date`, `gender`, `no_rm_rs` opsional). *(`PatientPortalRepository.profile()` & `updateProfile()` + UI edit profil di `PatientPortal`.)*
 
 ### 2.2. Manajemen Alamat Pasien & Validasi Radius Tambolaka
-- [ ] CRUD sub-koleksi `users/{uid}/addresses` (`label`, `full_address`, `district`, `coordinates` GeoPoint, `distance_from_rs_km`, `is_primary`).
-- [ ] Fungsi/Helper kalkulasi jarak (Haversine / rute) antara `coordinates` pasien dengan `hospital_coordinates` di `system_settings/global_config`.
-- [ ] Validasi wilayah layanan: cek apakah `distance_from_rs_km <= max_service_radius_km` (sekitar Kec. Kota Tambolaka).
+- [x] CRUD sub-koleksi `users/{uid}/addresses` (`label`, `full_address`, `district`, `coordinates` GeoPoint, `distance_from_rs_km`, `is_primary`). *(`watchAddresses`, `saveAddress`, `setPrimaryAddress`, `deleteAddress` di `PatientPortalRepository`.)*
+- [x] Fungsi/Helper kalkulasi jarak (Haversine / rute) antara `coordinates` pasien dengan `hospital_coordinates` di `system_settings/global_config`. *(`distanceKm` di `patient_models.dart` & `saveAddress`.)*
+- [x] Validasi wilayah layanan: cek apakah `distance_from_rs_km <= max_service_radius_km` (sekitar Kec. Kota Tambolaka). *(`isWithinServiceRadius` & validasi di `createBooking` + `_LiveBookingForm`.)*
 
 ### 2.3. Read Data Katalog, Pengaturan Publik & Rekam Medis Pasien
-- [ ] Service/Stream baca `service_categories` (aktif) dan `service_packages` berdasarkan `category_id`.
-- [ ] Service baca `system_settings/global_config` untuk nomor darurat (`emergency_phone`), nomor info, tarif ongkir per km, dan URL QRIS RS.
-- [ ] Service/Query baca daftar promo aktif (`promos` where `is_active == true`, dalam rentang `valid_from`–`valid_until`, `used_count < quota`).
-- [ ] Service baca & unduh `medical_records` milik pasien (`where patient_uid == currentUid`) termasuk akses download URL file hasil lab di Storage (`/lab_results/{patient_uid}/{booking_id}/`).
+- [x] Service/Stream baca `service_categories` (aktif) dan `service_packages` berdasarkan `category_id`. *(`watchCategories` & `packages` di `PatientPortalRepository`.)*
+- [x] Service baca `system_settings/global_config` untuk nomor darurat (`emergency_phone`), nomor info, tarif ongkir per km, dan URL QRIS RS. *(`loadGlobalConfig` & `watchGlobalConfig` di `PatientPortalRepository`.)*
+- [x] Service/Query baca daftar promo aktif (`promos` where `is_active == true`, dalam rentang `valid_from`–`valid_until`, `used_count < quota`). *(`watchActivePromos` di `PatientPortalRepository`.)*
+- [x] Service baca & unduh `medical_records` milik pasien (`where patient_uid == currentUid`) termasuk akses download URL file hasil lab di Storage (`/lab_results/{patient_uid}/{booking_id}/`). *(`patientDocuments('medical_records')` + viewer lampiran di `PatientPortal`.)*
 
 ---
 
@@ -80,24 +80,24 @@
 > **PIC:** **Rinanta** *(Mendukung FE Fida)*
 
 ### 3.1. Pembuatan Pesanan (*Booking Creation*) & Upload Dokumen
-- [ ] Generator `booking_number` unik & ramah pengguna (format: `KHC-YYYYMMDD-XXX`).
-- [ ] Service upload foto resep/surat pengantar dokter ke Firebase Storage path `/prescriptions/{patient_uid}/{booking_id}/{filename}`.
-- [ ] Service pembuatan dokumen `bookings/{booking_id}` (Alur A: Keperawatan, Fisioterapi, Home Lab):
+- [x] Generator `booking_number` unik & ramah pengguna (format: `KHC-YYYYMMDD-XXX`). *(`generateBookingNumber` di `patient_models.dart`.)*
+- [x] Service upload foto resep/surat pengantar dokter ke Firebase Storage path `/prescriptions/{patient_uid}/{booking_id}/{filename}`. *(`uploadPrescription` di `PatientPortalRepository`.)*
+- [x] Service pembuatan dokumen `bookings/{booking_id}` (Alur A: Keperawatan, Fisioterapi, Home Lab): *(`createBooking` di `PatientPortalRepository` + `_LiveBookingForm` / `_LiveCheckoutPage`.)*
   - Menyimpan `patient_snapshot`, `address_snapshot`, `category_id`, `package_id`, `scheduled_at`, `patient_notes`, `prescription_url`, `pricing`, `payment_summary`, dan `is_exported_to_simrs: false`.
   - Penentuan status awal: `"pending_verification"` (jika butuh verifikasi resep) atau `"waiting_payment"` / `"searching_staff"` sesuai alur.
-- [ ] Service pembuatan dokumen `bookings/{booking_id}` (Alur B: Home Farmasi):
+- [x] Service pembuatan dokumen `bookings/{booking_id}` (Alur B: Home Farmasi): *(`createBooking` untuk kategori `farmasi`.)*
   - Menyimpan `pharmacy_patient_type` (`"otc"`, `"prb_kronis"`, `"umum"`, `"asuransi"`, `"perusahaan"`).
   - Kalkulasi otomatis `delivery_fee = ceil(distance_from_rs_km) * pharmacy_rate_per_km`.
   - Status awal `"pending_verification"` menunggu Petugas Farmasi menginput rincian harga obat.
 
 ### 3.2. Klaim Voucher Promo & Pembayaran (Pasien)
-- [ ] Fungsi validasi & klaim promo (Cloud Function / Firestore Transaction): cek `min_transaction`, `applicable_categories`, masa berlaku, dan increment `used_count` secara atomik agar tidak melebihi `quota`.
-- [ ] Pembuatan dokumen transaksi di koleksi `payments/{payment_id}` untuk metode **COD** (`status: "unpaid"`) maupun **QRIS** (`status: "pending_verification"`).
-- [ ] Service upload bukti pembayaran QRIS ke Firebase Storage path `/payment_proofs/{patient_uid}/{booking_id}/{filename}` dan update `qris_proof_url` di `payments` & `payment_summary` di `bookings`.
+- [x] Fungsi validasi & klaim promo (Cloud Function / Firestore Transaction): cek `min_transaction`, `applicable_categories`, masa berlaku, dan increment `used_count` secara atomik agar tidak melebihi `quota`. *(Cloud Function `claimPromo` di `functions/src/promos.ts` + `PatientPortalRepository.claimPromo`.)*
+- [x] Pembuatan dokumen transaksi di koleksi `payments/{payment_id}` untuk metode **COD** (`status: "unpaid"`) maupun **QRIS** (`status: "pending_verification"`). *(`createPayment` & `selectCodPaymentForBooking` di `PatientPortalRepository`.)*
+- [x] Service upload bukti pembayaran QRIS ke Firebase Storage path `/payment_proofs/{patient_uid}/{booking_id}/{filename}` dan update `qris_proof_url` di `payments` & `payment_summary` di `bookings`. *(`uploadPaymentProof` & `submitQrisPaymentProof` di `PatientPortalRepository` + `_LivePaymentPage`.)*
 
 ### 3.3. Pelacakan Real-Time & Notifikasi Pasien
-- [ ] Stream listener `bookings` milik pasien (`patient_uid == currentUid`, diurutkan `created_at DESC`) untuk pembaruan status `< 2 detik`.
-- [ ] Penanganan listener notifikasi FCM pada sisi aplikasi pasien untuk setiap perubahan status pesanan dan terbitnya hasil lab.
+- [x] Stream listener `bookings` milik pasien (`patient_uid == currentUid`, diurutkan `created_at DESC`) untuk pembaruan status `< 2 detik`. *(`patientDocuments('bookings')` & `booking(id)` di `PatientPortalRepository`.)*
+- [x] Penanganan listener notifikasi FCM pada sisi aplikasi pasien untuk setiap perubahan status pesanan dan terbitnya hasil lab. *(`FirebaseMessaging.onMessage`, `onMessageOpenedApp`, `getInitialMessage` di `PatientPortal`.)*
 
 ---
 
