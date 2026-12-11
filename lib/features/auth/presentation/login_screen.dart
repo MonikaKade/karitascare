@@ -173,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: Image.asset(
-                  AppAssets.logoKaritas,
+                  AppAssets.logoKaritasLogin,
                   width: 64,
                   height: 64,
                   fit: BoxFit.contain,
