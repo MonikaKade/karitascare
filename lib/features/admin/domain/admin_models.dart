@@ -101,6 +101,10 @@ class AdminPromo {
     required this.minTransaction,
     required this.quota,
     required this.usedCount,
+    this.maxDiscountAmount,
+    this.applicableCategories = const ['all'],
+    this.validFrom,
+    this.validUntil,
     this.isActive = true,
   });
 
@@ -112,6 +116,10 @@ class AdminPromo {
   final int minTransaction;
   final int quota;
   final int usedCount;
+  final int? maxDiscountAmount;
+  final List<String> applicableCategories;
+  final DateTime? validFrom;
+  final DateTime? validUntil;
   final bool isActive;
 
   AdminPromo copyWith({
@@ -119,6 +127,10 @@ class AdminPromo {
     String? title,
     int? discountValue,
     int? quota,
+    int? maxDiscountAmount,
+    List<String>? applicableCategories,
+    DateTime? validFrom,
+    DateTime? validUntil,
     bool? isActive,
   }) {
     return AdminPromo(
@@ -130,6 +142,10 @@ class AdminPromo {
       minTransaction: minTransaction,
       quota: quota ?? this.quota,
       usedCount: usedCount,
+      maxDiscountAmount: maxDiscountAmount ?? this.maxDiscountAmount,
+      applicableCategories: applicableCategories ?? this.applicableCategories,
+      validFrom: validFrom ?? this.validFrom,
+      validUntil: validUntil ?? this.validUntil,
       isActive: isActive ?? this.isActive,
     );
   }
@@ -218,6 +234,8 @@ class AdminOrder {
     this.assignedStaffName,
     required this.grandTotal,
     this.clinicalSummary,
+    this.icdNotes,
+    this.vitalSigns,
     this.isExportedToSimrs = false,
   });
 
@@ -239,6 +257,8 @@ class AdminOrder {
   final String? assignedStaffName;
   final int grandTotal;
   final String? clinicalSummary;
+  final String? icdNotes;
+  final Map<String, dynamic>? vitalSigns;
   final bool isExportedToSimrs;
 
   AdminOrder copyWith({
@@ -247,6 +267,8 @@ class AdminOrder {
     PaymentStatus? paymentStatus,
     String? assignedStaffName,
     bool? isExportedToSimrs,
+    String? icdNotes,
+    Map<String, dynamic>? vitalSigns,
   }) {
     return AdminOrder(
       bookingId: bookingId,
@@ -268,6 +290,8 @@ class AdminOrder {
       assignedStaffName: assignedStaffName ?? this.assignedStaffName,
       grandTotal: grandTotal,
       clinicalSummary: clinicalSummary,
+      icdNotes: icdNotes ?? this.icdNotes,
+      vitalSigns: vitalSigns ?? this.vitalSigns,
       isExportedToSimrs: isExportedToSimrs ?? this.isExportedToSimrs,
     );
   }

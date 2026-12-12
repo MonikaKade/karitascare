@@ -31,55 +31,148 @@ service firebase.storage {
       );
     }
 
+    function bookingMatchesPatient(bookingId, patientUid) {
+      return firestore.exists(/databases/(default)/documents/bookings/$(bookingId))
+        && firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.patient_uid == patientUid;
+    }
+
+    function isAssignedNurse(bookingId) {
+      let booking = firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data;
+      return userRole() == 'nurse'
+        && booking.category_id == 'keperawatan'
+        && booking.assigned_staff_uid == request.auth.uid;
+    }
+
+    function isAssignedPhysiotherapist(bookingId) {
+      let booking = firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data;
+      return userRole() == 'physiotherapist'
+        && booking.category_id == 'fisioterapi'
+        && booking.assigned_staff_uid == request.auth.uid;
+    }
+
+    function isAssignedLabAnalyst(bookingId) {
+      let booking = firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data;
+      return userRole() == 'lab_analyst'
+        && booking.category_id == 'lab'
+        && booking.assigned_staff_uid == request.auth.uid;
+    }
+
+    function isAssignedCourier(bookingId) {
+      let booking = firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data;
+      return userRole() == 'courier'
+        && booking.category_id == 'farmasi'
+        && booking.courier_uid == request.auth.uid;
+    }
+
+    function isAssignedPharmacist(bookingId) {
+      let booking = firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data;
+      return userRole() == 'pharmacist'
+        && booking.category_id == 'farmasi';
+    }
+
     function isValidAttachmentSize() {
-      return request.resource.size <= 10 * 1024 * 1024;
+      return request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    function isImageOrPdf() {
+      return isValidAttachmentSize()
+        && request.resource.contentType in [
+        'image/jpeg',
+        'image/png',
+        'application/pdf'
+      ]
+      && (
+        request.resource.name.matches('.*\\.(pdf|jpg|jpeg|png)$')
+        || request.resource.name.matches('.*\\.(PDF|JPG|JPEG|PNG)$')
+        || request.resource.name.matches('.*\\.(Pdf|Jpg|Jpeg|Png)$')
+      );
+    }
+
+    function isImage() {
+      return isValidAttachmentSize()
+        && request.resource.contentType in ['image/jpeg', 'image/png']
+        && (
+          request.resource.name.matches('.*\\.(jpg|jpeg|png)$')
+          || request.resource.name.matches('.*\\.(JPG|JPEG|PNG)$')
+          || request.resource.name.matches('.*\\.(Jpg|Jpeg|Png)$')
+        );
+    }
+
+    function isLabResult() {
+      return isValidAttachmentSize()
+        && request.resource.contentType in [
+          'image/jpeg',
+          'image/png',
+          'application/pdf'
+        ]
+        && (
+          request.resource.name.matches('.*\\.(pdf|jpg|jpeg|png)$')
+          || request.resource.name.matches('.*\\.(PDF|JPG|JPEG|PNG)$')
+          || request.resource.name.matches('.*\\.(Pdf|Jpg|Jpeg|Png)$')
+        );
     }
 
     // Resep dokter / surat pengantar (diunggah pasien)
     match /prescriptions/{patientUid}/{bookingId}/{fileName} {
       allow create, update: if isActiveUser()
         && request.auth.uid == patientUid
-        && isValidAttachmentSize();
+        && bookingMatchesPatient(bookingId, patientUid)
+        && isImageOrPdf();
       allow read: if isActiveUser() && (
         request.auth.uid == patientUid ||
         isAdmin() ||
-        isBookingStaff(bookingId)
+        isAssignedNurse(bookingId) ||
+        isAssignedPhysiotherapist(bookingId) ||
+        isAssignedLabAnalyst(bookingId) ||
+        isAssignedPharmacist(bookingId) ||
+        isAssignedCourier(bookingId)
       );
+      allow delete: if isAdmin();
     }
 
     // Bukti pembayaran QRIS (diunggah pasien)
     match /payment_proofs/{patientUid}/{bookingId}/{fileName} {
       allow create, update: if isActiveUser()
         && request.auth.uid == patientUid
-        && isValidAttachmentSize();
+        && bookingMatchesPatient(bookingId, patientUid)
+        && isImageOrPdf();
       allow read: if isActiveUser() && (
         request.auth.uid == patientUid ||
         isAdmin()
       );
+      allow delete: if isAdmin();
     }
 
     // Hasil pemeriksaan laboratorium (diunggah Analis Lab / Admin)
     match /lab_results/{patientUid}/{bookingId}/{fileName} {
       allow create, update: if isActiveUser()
-        && (isAdmin() || (userRole() == 'lab_analyst' && isBookingStaff(bookingId)))
-        && isValidAttachmentSize();
+        && bookingMatchesPatient(bookingId, patientUid)
+        && (isAdmin() || isAssignedLabAnalyst(bookingId))
+        && isLabResult();
       allow read: if isActiveUser() && (
         request.auth.uid == patientUid ||
         isAdmin() ||
-        isBookingStaff(bookingId)
+        isAssignedLabAnalyst(bookingId)
       );
+      allow delete: if isAdmin()
+        || (isAssignedLabAnalyst(bookingId) && bookingMatchesPatient(bookingId, patientUid));
     }
 
     // Dokumentasi klinis tindakan (diunggah Perawat / Fisioterapis / Admin)
     match /clinical_attachments/{patientUid}/{bookingId}/{fileName} {
       allow create, update: if isActiveUser()
-        && (isAdmin() || ((userRole() == 'nurse' || userRole() == 'physiotherapist') && isBookingStaff(bookingId)))
-        && isValidAttachmentSize();
+        && bookingMatchesPatient(bookingId, patientUid)
+        && (isAdmin() || isAssignedNurse(bookingId) || isAssignedPhysiotherapist(bookingId))
+        && isImage();
       allow read: if isActiveUser() && (
         request.auth.uid == patientUid ||
         isAdmin() ||
-        isBookingStaff(bookingId)
+        isAssignedNurse(bookingId) ||
+        isAssignedPhysiotherapist(bookingId)
       );
+      allow delete: if isAdmin()
+        || (isAssignedNurse(bookingId) || isAssignedPhysiotherapist(bookingId));
     }
 
     // Aset publik sistem (QRIS RS & ikon kategori)

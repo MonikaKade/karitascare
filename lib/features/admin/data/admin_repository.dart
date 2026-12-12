@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import '../../../core/auth/user_role.dart';
 import '../../staff/domain/staff_models.dart';
@@ -223,42 +228,32 @@ class AdminController extends ChangeNotifier {
     final repo = _repository;
     if (repo is FirestoreAdminRepository) {
       _firestoreRepo = repo;
-      _subscriptions.addAll([
-        repo.watchOrders().listen((items) {
-          _orders
-            ..clear()
-            ..addAll(items);
-          notifyListeners();
-        }),
-        repo.watchPackages().listen((items) {
-          _packages
-            ..clear()
-            ..addAll(items);
-          notifyListeners();
-        }),
-        repo.watchSettings().listen((next) {
-          _settings = next;
-          notifyListeners();
-        }),
-        repo.watchPromos().listen((items) {
-          _promos
-            ..clear()
-            ..addAll(items);
-          notifyListeners();
-        }),
-        repo.watchShifts().listen((items) {
-          _shifts
-            ..clear()
-            ..addAll(items);
-          notifyListeners();
-        }),
-      ]);
+      _authSubscription = FirebaseAuth.instance.authStateChanges().listen((
+        user,
+      ) async {
+        for (final sub in _subscriptions) {
+          await sub.cancel();
+        }
+        _subscriptions.clear();
+        if (user == null) return;
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        final data = userDoc.data();
+        if (userDoc.exists &&
+            data?['role'] == 'admin' &&
+            data?['is_active'] == true) {
+          _subscribeToAdminStreams(repo);
+        }
+      });
     }
   }
 
   final AdminRepository _repository;
   FirestoreAdminRepository? _firestoreRepo;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
+  StreamSubscription<dynamic>? _authSubscription;
   late final List<AdminOrder> _orders;
   late final List<AdminServicePackage> _packages;
   late AdminSystemSettings _settings;
@@ -267,6 +262,7 @@ class AdminController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     for (final sub in _subscriptions) {
       sub.cancel();
     }
@@ -278,6 +274,39 @@ class AdminController extends ChangeNotifier {
   AdminSystemSettings get settings => _settings;
   List<AdminPromo> get promos => List.unmodifiable(_promos);
   List<AdminStaffShift> get shifts => List.unmodifiable(_shifts);
+
+  void _subscribeToAdminStreams(FirestoreAdminRepository repo) {
+    _subscriptions.addAll([
+      repo.watchOrders().listen((items) {
+        _orders
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
+      repo.watchPackages().listen((items) {
+        _packages
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
+      repo.watchSettings().listen((next) {
+        _settings = next;
+        notifyListeners();
+      }),
+      repo.watchPromos().listen((items) {
+        _promos
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
+      repo.watchShifts().listen((items) {
+        _shifts
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
+    ]);
+  }
 
   List<String> get availableStaffNames =>
       _shifts.map((s) => s.staffName).toSet().toList();
@@ -300,7 +329,7 @@ class AdminController extends ChangeNotifier {
 
   int get totalRevenuePaid => _orders
       .where((o) => o.paymentStatus == PaymentStatus.paid)
-      .fold<int>(0, (sum, o) => sum + o.grandTotal);
+      .fold<int>(0, (total, o) => total + o.grandTotal);
 
   AdminOrder? findOrderById(String bookingId) {
     for (final o in _orders) {
@@ -421,17 +450,117 @@ class AdminController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String?> createInternalStaff({
+    required String email,
+    required String password,
+    required String fullName,
+    required String phoneNumber,
+    required UserRole role,
+  }) async {
+    if (_firestoreRepo == null) {
+      return 'demo-${DateTime.now().millisecondsSinceEpoch}';
+    }
+    return _firestoreRepo!.createInternalStaff(
+      email: email,
+      password: password,
+      fullName: fullName,
+      phoneNumber: phoneNumber,
+      role: role,
+    );
+  }
+
   String generateCsvExport(List<AdminOrder> rows) {
     final buffer = StringBuffer(
-      'booking_number,no_rm_rs,simrs_service_code,patient_name,category,package_name,grand_total,clinical_summary\n',
+      'booking_number,no_rm_rs,service_code,icd_notes,patient_name,category,package_name,scheduled_at,status,is_exported_to_simrs,grand_total,clinical_notes,vital_signs\n',
     );
+    String csv(String value) {
+      final escaped = value.replaceAll('"', '""');
+      return '"$escaped"';
+    }
+
     for (final row in rows) {
-      final safeSummary = (row.clinicalSummary ?? '-').replaceAll(',', ';');
       buffer.writeln(
-        '${row.bookingNumber},${row.noRmRs ?? "-"},${row.simrsServiceCode},${row.patientName},${row.categoryName},${row.packageName},${row.grandTotal},$safeSummary',
+        [
+          csv(row.bookingNumber),
+          csv(row.noRmRs ?? '-'),
+          csv(row.simrsServiceCode),
+          csv(row.icdNotes ?? '-'),
+          csv(row.patientName),
+          csv(row.categoryName),
+          csv(row.packageName),
+          csv(_formatScheduledAt(row.scheduledAt)),
+          csv(row.status.label),
+          csv(row.isExportedToSimrs ? 'true' : 'false'),
+          csv(row.grandTotal.toString()),
+          csv(row.clinicalSummary ?? '-'),
+          csv(row.vitalSigns == null ? '-' : jsonEncode(row.vitalSigns)),
+        ].join(','),
       );
     }
     return buffer.toString();
+  }
+
+  String _formatScheduledAt(DateTime scheduledAt) {
+    final local = scheduledAt.toLocal();
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    return '${local.year}-${twoDigits(local.month)}-${twoDigits(local.day)} '
+        '${twoDigits(local.hour)}:${twoDigits(local.minute)}';
+  }
+
+  Future<Uint8List> generatePdfExport(List<AdminOrder> rows) async {
+    final document = pw.Document();
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(24),
+        build: (context) => [
+          pw.Text(
+            'Rekap Tindakan Medis dan Hasil Lab - SIMRS',
+            style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 12),
+          pw.TableHelper.fromTextArray(
+            headers: const [
+              'No. Booking',
+              'No. RM',
+              'Kode SIMRS',
+              'ICD Notes',
+              'Layanan',
+              'Kategori',
+              'Tanggal',
+              'Status',
+              'Diekspor',
+              'Catatan',
+              'Vital Signs',
+              'Grand Total',
+            ],
+            data: rows
+                .map(
+                  (row) => [
+                    row.bookingNumber,
+                    row.noRmRs ?? '-',
+                    row.simrsServiceCode,
+                    row.icdNotes ?? '-',
+                    row.packageName,
+                    row.categoryName,
+                    _formatScheduledAt(row.scheduledAt),
+                    row.status.label,
+                    row.isExportedToSimrs ? 'true' : 'false',
+                    row.clinicalSummary ?? '-',
+                    row.vitalSigns == null ? '-' : jsonEncode(row.vitalSigns),
+                    'Rp ${row.grandTotal}',
+                  ],
+                )
+                .toList(),
+            headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            cellStyle: const pw.TextStyle(fontSize: 8),
+            cellAlignment: pw.Alignment.centerLeft,
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
+          ),
+        ],
+      ),
+    );
+    return document.save();
   }
 
   void markExportedToSimrs(List<String> bookingIds) {

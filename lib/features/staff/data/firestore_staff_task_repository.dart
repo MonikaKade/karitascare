@@ -91,19 +91,13 @@ class FirestoreStaffTaskRepository {
 
   Future<void> confirmCodPayment(String bookingId) async {
     final batch = _db.batch();
-    final paymentSnap = await _db
-        .collection('payments')
-        .where('booking_id', isEqualTo: bookingId)
-        .limit(1)
-        .get();
+    final paymentRef = _db.collection('payments').doc(bookingId);
 
-    for (final doc in paymentSnap.docs) {
-      batch.update(doc.reference, {
-        'status': 'paid',
-        'collected_by_uid': _currentUid,
-        'paid_at': FieldValue.serverTimestamp(),
-      });
-    }
+    batch.update(paymentRef, {
+      'status': 'paid',
+      'collected_by_uid': _currentUid,
+      'paid_at': FieldValue.serverTimestamp(),
+    });
 
     batch.update(_db.collection('bookings').doc(bookingId), {
       'payment_summary.status': 'paid',
@@ -138,15 +132,34 @@ class FirestoreStaffTaskRepository {
         : 'clinical_attachments';
 
     final attachmentUrls = <String>[];
+    final attachmentMetadata = <Map<String, dynamic>>[];
     for (final pathOrName in record.attachmentNames) {
       final file = File(pathOrName);
       if (await file.exists()) {
         final fileName = pathOrName.split(Platform.pathSeparator).last;
         final ref = _storage.ref('$folder/$patientUid/$bookingId/$fileName');
-        await ref.putFile(file);
-        attachmentUrls.add(await ref.getDownloadURL());
+        final extension = fileName.toLowerCase().split('.').last;
+        final contentType = folder == 'lab_results'
+            ? (extension == 'pdf'
+                ? 'application/pdf'
+                : 'image/$extension')
+            : 'image/$extension';
+        final metadata = SettableMetadata(
+          contentType: contentType,
+          customMetadata: const {'upload_status': 'uploaded'},
+        );
+        await ref.putFile(file, metadata);
+        final stat = await file.stat();
+        // Store the Storage path. Download URLs contain bearer-like tokens and
+        // cannot be safely validated by Firestore Rules.
+        attachmentUrls.add(ref.fullPath);
+        attachmentMetadata.add({
+          'storage_path': ref.fullPath,
+          'content_type': contentType,
+          'size': stat.size,
+        });
       } else {
-        attachmentUrls.add(pathOrName);
+        throw StateError('Lampiran harus berupa file lokal yang dapat diunggah.');
       }
     }
 
@@ -169,6 +182,7 @@ class FirestoreStaffTaskRepository {
             },
       'clinical_notes': record.clinicalNotes,
       'attachment_urls': attachmentUrls,
+      'attachment_metadata': attachmentMetadata,
       'created_at': FieldValue.serverTimestamp(),
     });
   }

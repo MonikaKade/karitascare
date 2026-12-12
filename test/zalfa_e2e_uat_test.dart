@@ -178,7 +178,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Export PDF'));
       await tester.pumpAndSettle();
-      expect(find.text('Ekspor SIMRS (PDF) Berhasil'), findsOneWidget);
+      expect(find.text('Ekspor SIMRS (PDF)'), findsOneWidget);
     },
   );
 }

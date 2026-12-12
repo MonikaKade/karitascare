@@ -18,7 +18,16 @@ class AdminShiftsScreen extends StatelessWidget {
       builder: (context, _) {
         final shifts = controller.shifts;
         return Scaffold(
-          appBar: AppBar(title: const Text('Kelola Jadwal Shift Petugas')),
+          appBar: AppBar(
+            title: const Text('Kelola Jadwal Shift Petugas'),
+            actions: [
+              IconButton(
+                tooltip: 'Tambah Akun Petugas',
+                onPressed: () => _showAddStaffAccountDialog(context),
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+              ),
+            ],
+          ),
           floatingActionButton: FloatingActionButton.extended(
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.white,
@@ -65,6 +74,155 @@ class AdminShiftsScreen extends StatelessWidget {
     if (shift != null) {
       controller.addShift(shift);
     }
+  }
+
+  Future<void> _showAddStaffAccountDialog(BuildContext context) async {
+    final values = await showDialog<_InternalStaffValues>(
+      context: context,
+      builder: (context) => const _AddInternalStaffDialog(),
+    );
+    if (values == null) return;
+
+    try {
+      await controller.createInternalStaff(
+        email: values.email,
+        password: values.password,
+        fullName: values.fullName,
+        phoneNumber: values.phoneNumber,
+        role: values.role,
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun petugas berhasil dibuat.')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat akun: $e')),
+      );
+    }
+  }
+}
+
+class _InternalStaffValues {
+  const _InternalStaffValues({
+    required this.email,
+    required this.password,
+    required this.fullName,
+    required this.phoneNumber,
+    required this.role,
+  });
+
+  final String email;
+  final String password;
+  final String fullName;
+  final String phoneNumber;
+  final UserRole role;
+}
+
+class _AddInternalStaffDialog extends StatefulWidget {
+  const _AddInternalStaffDialog();
+
+  @override
+  State<_AddInternalStaffDialog> createState() =>
+      _AddInternalStaffDialogState();
+}
+
+class _AddInternalStaffDialogState extends State<_AddInternalStaffDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  UserRole _role = UserRole.nurse;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tambah Akun Petugas Internal'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(labelText: 'Nama Lengkap'),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'Wajib diisi' : null,
+              ),
+              TextFormField(
+                controller: _emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+                validator: (v) =>
+                    v == null || !v.contains('@') ? 'Email tidak valid' : null,
+              ),
+              TextFormField(
+                controller: _passwordCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Password'),
+                validator: (v) =>
+                    v == null || v.length < 6 ? 'Minimal 6 karakter' : null,
+              ),
+              TextFormField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Nomor Telepon'),
+              ),
+              DropdownButtonFormField<UserRole>(
+                initialValue: _role,
+                decoration: const InputDecoration(labelText: 'Peran'),
+                items: const [
+                  UserRole.nurse,
+                  UserRole.physiotherapist,
+                  UserRole.labAnalyst,
+                  UserRole.pharmacist,
+                  UserRole.courier,
+                ].map((role) {
+                  return DropdownMenuItem(
+                    value: role,
+                    child: Text(role.displayName),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _role = value);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+            Navigator.of(context).pop(_InternalStaffValues(
+              email: _emailCtrl.text.trim(),
+              password: _passwordCtrl.text,
+              fullName: _nameCtrl.text.trim(),
+              phoneNumber: _phoneCtrl.text.trim(),
+              role: _role,
+            ));
+          },
+          child: const Text('Buat Akun'),
+        ),
+      ],
+    );
   }
 }
 

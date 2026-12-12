@@ -105,6 +105,15 @@ service cloud.firestore {
       return isActiveUser() && userRole() == 'pharmacist';
     }
 
+    function isFieldStaff() {
+      return isActiveUser() && userRole() in [
+        'nurse',
+        'physiotherapist',
+        'lab_analyst',
+        'courier'
+      ];
+    }
+
     function bookingData(bookingId) {
       return get(/databases/$(database)/documents/bookings/$(bookingId)).data;
     }
@@ -155,18 +164,187 @@ service cloud.firestore {
         && data.status in ['pending_verification', 'waiting_payment', 'searching_staff'];
     }
 
-    function isValidStaffBookingUpdate() {
+    function packageData(packageId) {
+      return get(/databases/$(database)/documents/service_packages/$(packageId)).data;
+    }
+
+    function isValidNonFarmasiBookingCreate() {
+      let data = request.resource.data;
+      let packageExists =
+        exists(/databases/$(database)/documents/service_packages/$(data.package_id));
+
+      return isValidBookingCreate()
+        && packageExists
+        && packageData(data.package_id).is_active == true
+        && packageData(data.package_id).category_id == data.category_id
+        && packageData(data.package_id).category_id != 'farmasi'
+        && data.category_id != 'farmasi'
+        && data.pricing is map
+        && data.pricing.service_subtotal is number
+        && data.pricing.delivery_fee is number
+        && data.pricing.discount_amount is number
+        && data.pricing.grand_total is number
+        && data.pricing.service_subtotal == packageData(data.package_id).base_price
+        && data.pricing.delivery_fee == 0
+        && data.pricing.discount_amount == 0
+        && data.pricing.grand_total == data.pricing.service_subtotal;
+    }
+
+    function isValidStaffBookingUpdate(bookingId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let summary = request.resource.data.payment_summary;
       return changed.hasOnly(['status', 'payment_summary', 'updated_at'])
         && request.resource.data.status in [
           'assigned',
           'on_the_way',
           'in_progress',
           'completed'
-        ];
+        ]
+        && (
+          resource.data.payment_summary.status != 'paid'
+          || request.resource.data.payment_summary.status == 'paid'
+        )
+        && (
+          !changed.hasAny(['payment_summary'])
+          || summary.status != 'paid'
+          || (
+            exists(/databases/$(database)/documents/payments/$(bookingId))
+            && getAfter(/databases/$(database)/documents/payments/$(bookingId)).data.status == 'paid'
+            && getAfter(/databases/$(database)/documents/payments/$(bookingId)).data.method == summary.method
+          )
+        );
     }
 
-    function isValidPharmacistBookingUpdate() {
+    function isValidPatientPaymentSummaryUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let summary = request.resource.data.payment_summary;
+      return changed.hasOnly(['payment_summary', 'updated_at'])
+        && resource.data.payment_summary.status != 'paid'
+        && summary.status in ['unpaid', 'pending_check']
+        && summary.method in ['cod', 'qris'];
+    }
+
+    function isValidAssignedCourierSearchingPaymentSummaryUpdate(bookingId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let summary = request.resource.data.payment_summary;
+      return isActiveUser()
+        && userRole() == 'courier'
+        && resource.data.category_id == 'farmasi'
+        && resource.data.status == 'searching_staff'
+        && resource.data.courier_uid == request.auth.uid
+        && resource.data.payment_summary.status != 'paid'
+        && changed.hasOnly(['payment_summary', 'updated_at'])
+        && summary.status == 'paid'
+        && summary.method == 'cod'
+        && exists(/databases/$(database)/documents/payments/$(bookingId))
+        && getAfter(/databases/$(database)/documents/payments/$(bookingId)).data.status == 'paid'
+        && getAfter(/databases/$(database)/documents/payments/$(bookingId)).data.method == 'cod';
+    }
+
+    function isValidCourierCompletedBookingUpdate(bookingId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let summary = resource.data.payment_summary;
+      return isActiveUser()
+        && userRole() == 'courier'
+        && resource.data.category_id == 'farmasi'
+        && resource.data.courier_uid == request.auth.uid
+        && resource.data.status == 'on_the_way'
+        && request.resource.data.status == 'completed'
+        && changed.hasOnly(['status', 'payment_summary', 'updated_at'])
+        && summary.status == 'paid'
+        && summary.method in ['cod', 'qris']
+        && exists(/databases/$(database)/documents/payments/$(bookingId))
+        && get(/databases/$(database)/documents/payments/$(bookingId)).data.status == 'paid'
+        && get(/databases/$(database)/documents/payments/$(bookingId)).data.method == summary.method
+        && get(/databases/$(database)/documents/payments/$(bookingId)).data.booking_id == bookingId
+        && get(/databases/$(database)/documents/payments/$(bookingId)).data.patient_uid == resource.data.patient_uid;
+    }
+
+    function isValidPatientPaymentUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['qris_proof_url', 'status'])
+        && resource.data.status != 'paid'
+        && request.resource.data.status != 'paid'
+        && request.resource.data.status in [
+          'unpaid',
+          'pending_verification',
+          'failed'
+        ]
+        && (
+          !changed.hasAny(['qris_proof_url']) ||
+          resource.data.status != 'paid'
+        );
+    }
+
+    function isValidPaymentBookingRelation(payment, paymentId) {
+      return payment.booking_id is string
+        && payment.patient_uid is string
+        && paymentId == payment.booking_id
+        && exists(/databases/$(database)/documents/bookings/$(payment.booking_id))
+        && bookingData(payment.booking_id).patient_uid == payment.patient_uid
+        && bookingData(payment.booking_id).status != 'cancelled';
+    }
+
+    function isValidStaffCodConfirmation(paymentId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let payment = request.resource.data;
+      let booking = exists(/databases/$(database)/documents/bookings/$(resource.data.booking_id))
+        ? bookingData(resource.data.booking_id)
+        : null;
+
+      return isFieldStaff()
+        && isValidPaymentBookingRelation(resource.data, paymentId)
+        && resource.data.status == 'unpaid'
+        && resource.data.method == 'cod'
+        && request.resource.data.status == 'paid'
+        && request.resource.data.collected_by_uid == request.auth.uid
+        && request.resource.data.paid_at is timestamp
+        && changed.hasOnly(['status', 'collected_by_uid', 'paid_at'])
+        && getAfter(/databases/$(database)/documents/bookings/$(payment.booking_id)).data.payment_summary.status == 'paid'
+        && getAfter(/databases/$(database)/documents/bookings/$(payment.booking_id)).data.payment_summary.method == 'cod'
+        && (
+          booking.assigned_staff_uid == request.auth.uid
+          || booking.courier_uid == request.auth.uid
+        );
+    }
+
+    function isValidAdminQrisConfirmation(paymentId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let payment = request.resource.data;
+
+      return isAdmin()
+        && isValidPaymentBookingRelation(resource.data, paymentId)
+        && resource.data.status == 'pending_verification'
+        && resource.data.method == 'qris'
+        && request.resource.data.status == 'paid'
+        && request.resource.data.collected_by_uid == request.auth.uid
+        && request.resource.data.paid_at is timestamp
+        && changed.hasOnly(['status', 'collected_by_uid', 'paid_at'])
+        && getAfter(/databases/$(database)/documents/bookings/$(payment.booking_id)).data.payment_summary.status == 'paid'
+        && getAfter(/databases/$(database)/documents/bookings/$(payment.booking_id)).data.payment_summary.method == 'qris';
+    }
+
+    function isValidAdminBookingUpdate(bookingId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let summary = request.resource.data.payment_summary;
+
+      return isAdmin()
+        && (
+          resource.data.payment_summary.status != 'paid'
+          || request.resource.data.payment_summary.status == 'paid'
+        )
+        && (
+          !changed.hasAny(['payment_summary'])
+          || summary.status != 'paid'
+          || (
+            exists(/databases/$(database)/documents/payments/$(bookingId))
+            && getAfter(/databases/$(database)/documents/payments/$(bookingId)).data.status == 'paid'
+            && getAfter(/databases/$(database)/documents/payments/$(bookingId)).data.method == summary.method
+          )
+        );
+    }
+
+    function isValidPharmacistBookingUpdate(bookingId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly([
         'pricing',
@@ -176,6 +354,16 @@ service cloud.firestore {
         'rejection_reason',
         'updated_at'
       ])
+      && (
+        !changed.hasAny(['pricing'])
+        || (
+          resource.data.payment_summary.status != 'paid'
+          && (
+            !exists(/databases/$(database)/documents/payments/$(bookingId))
+            || get(/databases/$(database)/documents/payments/$(bookingId)).data.status != 'paid'
+          )
+        )
+      )
       && request.resource.data.status in [
         'pending_verification',
         'waiting_payment',
@@ -187,12 +375,141 @@ service cloud.firestore {
 
     function isValidMedicalRecordCreate() {
       let data = request.resource.data;
-      return data.staff_uid == request.auth.uid
+      let booking = exists(/databases/$(database)/documents/bookings/$(data.booking_id))
+        ? bookingData(data.booking_id)
+        : null;
+
+      return isActiveUser()
+        && isClinicalStaff()
+        && data.staff_uid == request.auth.uid
         && data.booking_id is string
         && data.patient_uid is string
+        && booking != null
+        && booking.patient_uid == data.patient_uid
+        && booking.assigned_staff_uid == request.auth.uid
+        && (
+          (userRole() == 'nurse'
+            && booking.category_id == 'keperawatan'
+            && data.record_type == 'nursing_note')
+          || (userRole() == 'physiotherapist'
+            && booking.category_id == 'fisioterapi'
+            && data.record_type == 'physiotherapy_note')
+          || (userRole() == 'lab_analyst'
+            && booking.category_id == 'lab'
+            && data.record_type == 'lab_result')
+        )
+        && data.clinical_notes is string
+        && isValidMedicalRecordAttachments(data);
+    }
+
+    // Attachment values are intentionally Storage paths, not download URLs.
+    // Rules cannot safely verify a download token or the object behind a URL.
+    function isValidMedicalRecordAttachment(data, index) {
+      return data.attachment_urls[index] is string
+        && (
+          (
+            data.record_type in ['nursing_note', 'physiotherapy_note']
+            && data.attachment_urls[index].matches(
+              'clinical_attachments/' + data.patient_uid + '/' + data.booking_id + '/[^/]+\\.(jpg|jpeg|png|JPG|JPEG|PNG)'
+            )
+          )
+          || (
+            data.record_type == 'lab_result'
+            && data.attachment_urls[index].matches(
+              'lab_results/' + data.patient_uid + '/' + data.booking_id + '/[^/]+\\.(pdf|jpg|jpeg|png|PDF|JPG|JPEG|PNG)'
+            )
+          )
+        );
+    }
+
+    function isValidMedicalRecordAttachments(data) {
+      return data.attachment_urls is list
+        && data.attachment_urls.size() <= 10
+        && (
+          data.attachment_urls.size() == 0
+          || isValidMedicalRecordAttachment(data, 0)
+        )
+        && (
+          data.attachment_urls.size() <= 1
+          || isValidMedicalRecordAttachment(data, 1)
+        )
+        && (
+          data.attachment_urls.size() <= 2
+          || isValidMedicalRecordAttachment(data, 2)
+        )
+        && (
+          data.attachment_urls.size() <= 3
+          || isValidMedicalRecordAttachment(data, 3)
+        )
+        && (
+          data.attachment_urls.size() <= 4
+          || isValidMedicalRecordAttachment(data, 4)
+        )
+        && (
+          data.attachment_urls.size() <= 5
+          || isValidMedicalRecordAttachment(data, 5)
+        )
+        && (
+          data.attachment_urls.size() <= 6
+          || isValidMedicalRecordAttachment(data, 6)
+        )
+        && (
+          data.attachment_urls.size() <= 7
+          || isValidMedicalRecordAttachment(data, 7)
+        )
+        && (
+          data.attachment_urls.size() <= 8
+          || isValidMedicalRecordAttachment(data, 8)
+        )
+        && (
+          data.attachment_urls.size() <= 9
+          || isValidMedicalRecordAttachment(data, 9)
+        );
+    }
+
+    function isValidMedicalRecordBooking(data, booking) {
+      return booking.patient_uid == data.patient_uid
+        && booking.status in ['assigned', 'on_the_way', 'in_progress', 'completed']
+        && (
+          (booking.category_id == 'keperawatan'
+            && data.record_type == 'nursing_note'
+            && booking.assigned_staff_uid == data.staff_uid)
+          || (booking.category_id == 'fisioterapi'
+            && data.record_type == 'physiotherapy_note'
+            && booking.assigned_staff_uid == data.staff_uid)
+          || (booking.category_id == 'lab'
+            && data.record_type == 'lab_result'
+            && booking.assigned_staff_uid == data.staff_uid)
+        );
+    }
+
+    function canReadClinicalMedicalRecord(data) {
+      let booking = exists(/databases/$(database)/documents/bookings/$(data.booking_id))
+        ? bookingData(data.booking_id)
+        : null;
+      return booking != null
+        && isValidMedicalRecordBooking(data, booking)
+        && (isAdmin()
+          || (isClinicalStaff()
+            && data.staff_uid == request.auth.uid
+            && booking.assigned_staff_uid == request.auth.uid));
+    }
+
+    function isValidAdminMedicalRecordCreate() {
+      let data = request.resource.data;
+      let booking = exists(/databases/$(database)/documents/bookings/$(data.booking_id))
+        ? bookingData(data.booking_id)
+        : null;
+
+      return isAdmin()
+        && data.booking_id is string
+        && data.patient_uid is string
+        && data.staff_uid is string
+        && booking != null
+        && booking.patient_uid == data.patient_uid
         && data.record_type in ['nursing_note', 'physiotherapy_note', 'lab_result']
         && data.clinical_notes is string
-        && data.attachment_urls is list;
+        && isValidMedicalRecordAttachments(data);
     }
 
     // ===============================================================
@@ -244,18 +561,35 @@ service cloud.firestore {
         || (isActiveUser() && resource.data.courier_uid == request.auth.uid)
         || (isPharmacist() && resource.data.category_id == 'farmasi');
 
-      allow create: if isAdmin() || (isActiveUser() && userRole() == 'patient' && isValidBookingCreate());
+      allow create: if isAdmin()
+        || (
+          isActiveUser()
+          && userRole() == 'patient'
+          && (
+            isValidNonFarmasiBookingCreate()
+            || (
+              isValidBookingCreate()
+              && request.resource.data.category_id == 'farmasi'
+              && exists(/databases/$(database)/documents/service_packages/$(request.resource.data.package_id))
+              && packageData(request.resource.data.package_id).is_active == true
+              && packageData(request.resource.data.package_id).category_id == 'farmasi'
+            )
+          )
+        );
 
-      allow update: if isAdmin()
+      allow update: if isValidAdminBookingUpdate(bookingId)
         || (isActiveUser()
             && (resource.data.assigned_staff_uid == request.auth.uid || resource.data.courier_uid == request.auth.uid)
-            && isValidStaffBookingUpdate())
+            && !(userRole() == 'courier' && request.resource.data.status == 'completed')
+            && isValidStaffBookingUpdate(bookingId))
+        || isValidCourierCompletedBookingUpdate(bookingId)
+        || isValidAssignedCourierSearchingPaymentSummaryUpdate(bookingId)
         || (isPharmacist()
             && resource.data.category_id == 'farmasi'
-            && isValidPharmacistBookingUpdate())
+            && isValidPharmacistBookingUpdate(bookingId))
         || (isActiveUser()
             && resource.data.patient_uid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payment_summary', 'updated_at']));
+            && isValidPatientPaymentSummaryUpdate());
 
       allow delete: if isAdmin();
 
@@ -266,7 +600,16 @@ service cloud.firestore {
             bookingData(bookingId).patient_uid == request.auth.uid ||
             bookingData(bookingId).courier_uid == request.auth.uid
           ));
-        allow write: if isAdmin() || isPharmacist();
+        allow write: if isAdmin()
+          || (
+            isPharmacist()
+            && bookingData(bookingId).category_id == 'farmasi'
+            && bookingData(bookingId).payment_summary.status != 'paid'
+            && (
+              !exists(/databases/$(database)/documents/payments/$(bookingId))
+              || get(/databases/$(database)/documents/payments/$(bookingId)).data.status != 'paid'
+            )
+          );
       }
     }
 
@@ -281,28 +624,25 @@ service cloud.firestore {
       allow create: if isAdmin()
         || (isActiveUser() && request.resource.data.patient_uid == request.auth.uid);
 
-      allow update: if isAdmin()
-        || (isActiveUser()
+      allow update: if (isActiveUser()
             && resource.data.patient_uid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qris_proof_url', 'status']))
-        || (isInternalStaff()
-            && (
-              bookingData(resource.data.booking_id).assigned_staff_uid == request.auth.uid ||
-              bookingData(resource.data.booking_id).courier_uid == request.auth.uid
-            )
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'collected_by_uid', 'paid_at'])
-            && request.resource.data.status == 'paid'
-            && request.resource.data.collected_by_uid == request.auth.uid);
+            && isValidPatientPaymentUpdate())
+        || isValidStaffCodConfirmation(paymentId)
+        || isValidAdminQrisConfirmation(paymentId);
 
       allow delete: if isAdmin();
     }
 
     match /medical_records/{recordId} {
-      allow read: if isAdmin()
-        || (isActiveUser() && resource.data.patient_uid == request.auth.uid)
-        || (isClinicalStaff() && resource.data.staff_uid == request.auth.uid);
+      // Patient collection queries must be provable from the query constraint
+      // alone. Staff access remains behind the current booking/assignment
+      // validation in canReadClinicalMedicalRecord().
+      allow read: if (isActiveUser()
+          && userRole() == 'patient'
+          && resource.data.patient_uid == request.auth.uid)
+        || canReadClinicalMedicalRecord(resource.data);
 
-      allow create: if isAdmin() || (isClinicalStaff() && isValidMedicalRecordCreate());
+      allow create: if isValidMedicalRecordCreate() || isValidAdminMedicalRecordCreate();
       allow update, delete: if isAdmin();
     }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../core/auth/user_role.dart';
@@ -13,11 +14,16 @@ class FirestoreAdminRepository implements AdminRepository {
   FirestoreAdminRepository({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
-  })  : _db = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+    FirebaseFunctions? functions,
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _functions =
+           functions ??
+           FirebaseFunctions.instanceFor(region: 'asia-southeast2');
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
+  final FirebaseFunctions _functions;
 
   String? get _currentUid => _auth.currentUser?.uid;
 
@@ -29,17 +35,16 @@ class FirestoreAdminRepository implements AdminRepository {
 
   @override
   AdminSystemSettings loadSettings() => const AdminSystemSettings(
-        hospitalName: 'RS Karitas Weetabula',
-        hospitalAddress:
-            'Jl. Bulgur No. 1 Kec. Tambolaka, Sumba Barat Daya, NTT',
-        latitude: -9.4281,
-        longitude: 119.2403,
-        maxServiceRadiusKm: 15.0,
-        pharmacyRatePerKm: 3000,
-        emergencyPhone: '0821-9982-6890',
-        infoPhone: '0821-3271-4351',
-        hospitalQrisImageUrl: '',
-      );
+    hospitalName: 'RS Karitas Weetabula',
+    hospitalAddress: 'Jl. Bulgur No. 1 Kec. Tambolaka, Sumba Barat Daya, NTT',
+    latitude: -9.4281,
+    longitude: 119.2403,
+    maxServiceRadiusKm: 15.0,
+    pharmacyRatePerKm: 3000,
+    emergencyPhone: '0821-9982-6890',
+    infoPhone: '0821-3271-4351',
+    hospitalQrisImageUrl: '',
+  );
 
   @override
   List<AdminPromo> loadPromos() => const [];
@@ -52,7 +57,13 @@ class FirestoreAdminRepository implements AdminRepository {
         .collection('bookings')
         .orderBy('created_at', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map(_orderFromDoc).toList());
+        .asyncMap((snap) async {
+          final rows = <AdminOrder>[];
+          for (final doc in snap.docs) {
+            rows.add(await _orderFromDoc(doc));
+          }
+          return rows;
+        });
   }
 
   Stream<List<AdminServicePackage>> watchPackages() {
@@ -77,10 +88,10 @@ class FirestoreAdminRepository implements AdminRepository {
             hospitalAddress: (data['hospital_address'] as String?) ?? '',
             latitude: geo?.latitude ?? -9.4281,
             longitude: geo?.longitude ?? 119.2403,
-            maxServiceRadiusKm:
-                ((data['max_service_radius_km'] as num?) ?? 15).toDouble(),
-            pharmacyRatePerKm:
-                ((data['pharmacy_rate_per_km'] as num?) ?? 3000).toInt(),
+            maxServiceRadiusKm: ((data['max_service_radius_km'] as num?) ?? 15)
+                .toDouble(),
+            pharmacyRatePerKm: ((data['pharmacy_rate_per_km'] as num?) ?? 3000)
+                .toInt(),
             emergencyPhone: (data['emergency_phone'] as String?) ?? '',
             infoPhone: (data['info_phone'] as String?) ?? '',
             hospitalQrisImageUrl:
@@ -117,19 +128,13 @@ class FirestoreAdminRepository implements AdminRepository {
 
   Future<void> verifyQrisPayment(String bookingId) async {
     final batch = _db.batch();
-    final paymentSnap = await _db
-        .collection('payments')
-        .where('booking_id', isEqualTo: bookingId)
-        .limit(1)
-        .get();
+    final paymentRef = _db.collection('payments').doc(bookingId);
 
-    for (final doc in paymentSnap.docs) {
-      batch.update(doc.reference, {
-        'status': 'paid',
-        'collected_by_uid': _currentUid,
-        'paid_at': FieldValue.serverTimestamp(),
-      });
-    }
+    batch.update(paymentRef, {
+      'status': 'paid',
+      'collected_by_uid': _currentUid,
+      'paid_at': FieldValue.serverTimestamp(),
+    });
 
     batch.update(_db.collection('bookings').doc(bookingId), {
       'payment_summary.status': 'paid',
@@ -167,10 +172,9 @@ class FirestoreAdminRepository implements AdminRepository {
   }
 
   Future<void> setPackageActive(String packageId, bool isActive) async {
-    await _db
-        .collection('service_packages')
-        .doc(packageId)
-        .update({'is_active': isActive});
+    await _db.collection('service_packages').doc(packageId).update({
+      'is_active': isActive,
+    });
   }
 
   Future<void> updateSettings(AdminSystemSettings next) async {
@@ -193,9 +197,16 @@ class FirestoreAdminRepository implements AdminRepository {
       'title': promo.title,
       'discount_type': promo.discountType,
       'discount_value': promo.discountValue,
+      if (promo.maxDiscountAmount != null)
+        'max_discount_amount': promo.maxDiscountAmount,
       'min_transaction': promo.minTransaction,
       'quota': promo.quota,
       'used_count': promo.usedCount,
+      'applicable_categories': promo.applicableCategories,
+      if (promo.validFrom != null)
+        'valid_from': Timestamp.fromDate(promo.validFrom!),
+      if (promo.validUntil != null)
+        'valid_until': Timestamp.fromDate(promo.validUntil!),
       'is_active': promo.isActive,
     }, SetOptions(merge: true));
   }
@@ -216,11 +227,32 @@ class FirestoreAdminRepository implements AdminRepository {
     });
   }
 
+  Future<String> createInternalStaff({
+    required String email,
+    required String password,
+    required String fullName,
+    required String phoneNumber,
+    required UserRole role,
+  }) async {
+    final callable = _functions.httpsCallable('createInternalUser');
+    final result = await callable.call(<String, dynamic>{
+      'email': email,
+      'password': password,
+      'fullName': fullName,
+      'phoneNumber': phoneNumber,
+      'role': role.firestoreValue,
+    });
+    final data = result.data;
+    if (data is Map && data['uid'] is String) {
+      return data['uid'] as String;
+    }
+    throw StateError('Cloud Function tidak mengembalikan UID petugas.');
+  }
+
   Future<void> setShiftActive(String shiftId, bool isActive) async {
-    await _db
-        .collection('staff_shifts')
-        .doc(shiftId)
-        .update({'is_active': isActive});
+    await _db.collection('staff_shifts').doc(shiftId).update({
+      'is_active': isActive,
+    });
   }
 
   Future<void> markExportedToSimrs(List<String> bookingIds) async {
@@ -235,16 +267,43 @@ class FirestoreAdminRepository implements AdminRepository {
     await batch.commit();
   }
 
-  AdminOrder _orderFromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+  Future<AdminOrder> _orderFromDoc(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
     final data = doc.data() ?? const <String, dynamic>{};
     final patientSnapshot =
         (data['patient_snapshot'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
+        const <String, dynamic>{};
     final pricing =
         (data['pricing'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
     final paymentSummary =
         (data['payment_summary'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
+        const <String, dynamic>{};
+    final packageId = data['package_id'] as String?;
+    String simrsServiceCode =
+        (data['simrs_service_code'] as String?) ??
+        (data['service_code'] as String?) ??
+        '-';
+    if (packageId != null && simrsServiceCode == '-') {
+      final packageDoc = await _db
+          .collection('service_packages')
+          .doc(packageId)
+          .get();
+      simrsServiceCode =
+          (packageDoc.data()?['simrs_service_code'] as String?) ?? '-';
+    }
+    final records = await _db
+        .collection('medical_records')
+        .where('booking_id', isEqualTo: doc.id)
+        .orderBy('created_at', descending: true)
+        .limit(1)
+        .get();
+    final recordData = records.docs.isEmpty ? null : records.docs.first.data();
+    final icdNotes =
+        data['icd_notes'] as String? ?? recordData?['icd_notes'] as String?;
+    final clinicalSummary =
+        data['clinical_summary'] as String? ??
+        recordData?['clinical_notes'] as String?;
 
     final scheduledRaw = data['scheduled_at'];
     final scheduledAt = scheduledRaw is Timestamp
@@ -257,11 +316,12 @@ class FirestoreAdminRepository implements AdminRepository {
       patientName: (patientSnapshot['full_name'] as String?) ?? '-',
       noRmRs: patientSnapshot['no_rm_rs'] as String?,
       categoryId: (data['category_id'] as String?) ?? '',
-      categoryName: (data['category_name'] as String?) ??
+      categoryName:
+          (data['category_name'] as String?) ??
           (data['category_id'] as String?) ??
           '',
       packageName: (data['package_name'] as String?) ?? '',
-      simrsServiceCode: (data['simrs_service_code'] as String?) ?? '-',
+      simrsServiceCode: simrsServiceCode,
       scheduledAt: scheduledAt,
       status: _parseOrderStatus(data['status'] as String?),
       prescriptionLabel: data['prescription_url'] as String?,
@@ -272,7 +332,11 @@ class FirestoreAdminRepository implements AdminRepository {
       qrisProofLabel: data['qris_proof_url'] as String?,
       assignedStaffName: data['assigned_staff_name'] as String?,
       grandTotal: ((pricing['grand_total'] as num?) ?? 0).toInt(),
-      clinicalSummary: data['clinical_summary'] as String?,
+      clinicalSummary: clinicalSummary,
+      icdNotes: icdNotes,
+      vitalSigns: recordData?['vital_signs'] is Map
+          ? Map<String, dynamic>.from(recordData!['vital_signs'] as Map)
+          : null,
       isExportedToSimrs: (data['is_exported_to_simrs'] as bool?) ?? false,
     );
   }
@@ -284,7 +348,8 @@ class FirestoreAdminRepository implements AdminRepository {
     return AdminServicePackage(
       packageId: doc.id,
       categoryId: (data['category_id'] as String?) ?? '',
-      categoryName: (data['category_name'] as String?) ??
+      categoryName:
+          (data['category_name'] as String?) ??
           (data['category_id'] as String?) ??
           '',
       simrsServiceCode: (data['simrs_service_code'] as String?) ?? '',
@@ -307,6 +372,18 @@ class FirestoreAdminRepository implements AdminRepository {
       minTransaction: ((data['min_transaction'] as num?) ?? 0).toInt(),
       quota: ((data['quota'] as num?) ?? 0).toInt(),
       usedCount: ((data['used_count'] as num?) ?? 0).toInt(),
+      maxDiscountAmount: (data['max_discount_amount'] as num?)?.toInt(),
+      applicableCategories:
+          (data['applicable_categories'] as List<dynamic>?)
+              ?.map((item) => item.toString())
+              .toList() ??
+          const ['all'],
+      validFrom: data['valid_from'] is Timestamp
+          ? (data['valid_from'] as Timestamp).toDate()
+          : null,
+      validUntil: data['valid_until'] is Timestamp
+          ? (data['valid_until'] as Timestamp).toDate()
+          : null,
       isActive: (data['is_active'] as bool?) ?? true,
     );
   }

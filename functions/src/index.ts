@@ -12,6 +12,7 @@ setGlobalOptions({
 export {
   autoAssignCourier,
   autoAssignStaff,
+  createInternalUser,
   resetDailyTaskCounts,
 } from "./autoAssign.js";
 export { onBookingStatusChanged } from "./notifications.js";

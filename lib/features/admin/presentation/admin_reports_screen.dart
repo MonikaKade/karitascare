@@ -1,15 +1,32 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../data/admin_repository.dart';
 import '../domain/admin_models.dart';
 
+typedef PdfPrintCallback =
+    Future<bool> Function({
+      required String name,
+      required Future<Uint8List> Function(PdfPageFormat format) onLayout,
+    });
+
 /// SIMRS-Ready report preview and CSV/PDF export screen for Admin Home Care.
 class AdminReportsScreen extends StatefulWidget {
-  const AdminReportsScreen({super.key, required this.controller});
+  const AdminReportsScreen({
+    super.key,
+    required this.controller,
+    this.printPdf,
+  });
 
   final AdminController controller;
+  final PdfPrintCallback? printPdf;
 
   @override
   State<AdminReportsScreen> createState() => _AdminReportsScreenState();
@@ -17,6 +34,7 @@ class AdminReportsScreen extends StatefulWidget {
 
 class _AdminReportsScreenState extends State<AdminReportsScreen> {
   bool? _exportedFilter; // null = semua, false = belum, true = sudah
+  DateTimeRange? _dateRange;
 
   @override
   Widget build(BuildContext context) {
@@ -25,8 +43,30 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       builder: (context, _) {
         final completed = widget.controller.orders.where((o) {
           if (o.status != AdminOrderStatus.completed) return false;
-          if (_exportedFilter == null) return true;
-          return o.isExportedToSimrs == _exportedFilter;
+          if (_exportedFilter != null &&
+              o.isExportedToSimrs != _exportedFilter) {
+            return false;
+          }
+          if (_dateRange != null) {
+            final scheduled = o.scheduledAt;
+            final start = DateTime(
+              _dateRange!.start.year,
+              _dateRange!.start.month,
+              _dateRange!.start.day,
+            );
+            final end = DateTime(
+              _dateRange!.end.year,
+              _dateRange!.end.month,
+              _dateRange!.end.day,
+              23,
+              59,
+              59,
+            );
+            if (scheduled.isBefore(start) || scheduled.isAfter(end)) {
+              return false;
+            }
+          }
+          return true;
         }).toList();
 
         return Scaffold(
@@ -55,6 +95,34 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                       selected: _exportedFilter == true,
                       onTap: () => setState(() => _exportedFilter = true),
                     ),
+                    const SizedBox(width: 8),
+                    ActionChip(
+                      avatar: const Icon(Icons.date_range_outlined, size: 18),
+                      label: Text(
+                        _dateRange == null
+                            ? 'Filter Tanggal'
+                            : '${_dateRange!.start.day.toString().padLeft(2, '0')}/${_dateRange!.start.month.toString().padLeft(2, '0')}/${_dateRange!.start.year} - '
+                                  '${_dateRange!.end.day.toString().padLeft(2, '0')}/${_dateRange!.end.month.toString().padLeft(2, '0')}/${_dateRange!.end.year}',
+                      ),
+                      onPressed: () async {
+                        final selected = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                          initialDateRange: _dateRange,
+                        );
+                        if (selected != null) {
+                          setState(() => _dateRange = selected);
+                        }
+                      },
+                    ),
+                    if (_dateRange != null) ...[
+                      const SizedBox(width: 8),
+                      ActionChip(
+                        label: const Text('Reset Tanggal'),
+                        onPressed: () => setState(() => _dateRange = null),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -163,12 +231,17 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
     String format,
   ) async {
     final csvPreview = widget.controller.generateCsvExport(rows);
-    widget.controller.markExportedToSimrs(rows.map((r) => r.bookingId).toList());
+    final pdfBytes = format == 'PDF'
+        ? await widget.controller.generatePdfExport(rows)
+        : null;
+    if (!context.mounted) return;
 
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Ekspor SIMRS ($format) Berhasil'),
+        title: Text(
+          format == 'PDF' ? 'Ekspor SIMRS (PDF)' : 'Ekspor SIMRS ($format) Berhasil',
+        ),
         content: SingleChildScrollView(
           child: Text(
             format == 'CSV'
@@ -178,6 +251,96 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
           ),
         ),
         actions: [
+          if (format == 'CSV')
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  final fileName =
+                      'rekap-simrs-${DateTime.now().millisecondsSinceEpoch}.csv';
+                  final savedPath = await FilePicker.saveFile(
+                    dialogTitle: 'Simpan Laporan CSV SIMRS',
+                    fileName: fileName,
+                    bytes: utf8.encode(csvPreview),
+                  );
+                  if (savedPath == null || !context.mounted) return;
+                  widget.controller.markExportedToSimrs(
+                    rows.map((r) => r.bookingId).toList(),
+                  );
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Ekspor SIMRS (CSV) Berhasil'),
+                      ),
+                    );
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'CSV berhasil dipratinjau, tetapi penyimpanan tidak tersedia.',
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.save_alt_outlined),
+              label: const Text('Simpan CSV'),
+            ),
+          if (format == 'PDF')
+            TextButton.icon(
+              onPressed: () async {
+                try {
+                  final print =
+                      widget.printPdf ??
+                      ({
+                        required String name,
+                        required Future<Uint8List> Function(
+                          PdfPageFormat format,
+                        )
+                        onLayout,
+                      }) => Printing.layoutPdf(name: name, onLayout: onLayout);
+                  final printed = await print(
+                    name: 'laporan-simrs.pdf',
+                    onLayout: (_) async => pdfBytes!,
+                  );
+                  if (!printed) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Ekspor PDF dibatalkan dan belum ditandai sebagai diekspor.'),
+                        ),
+                      );
+                    }
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  widget.controller.markExportedToSimrs(
+                    rows.map((r) => r.bookingId).toList(),
+                  );
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Ekspor SIMRS (PDF) Berhasil')),
+                    );
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'PDF gagal dicetak dan belum ditandai sebagai diekspor.',
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Buka / Cetak PDF'),
+            ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Tutup'),

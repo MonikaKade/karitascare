@@ -103,13 +103,22 @@ class _AddPromoDialogState extends State<_AddPromoDialog> {
   final _codeCtrl = TextEditingController();
   final _titleCtrl = TextEditingController();
   final _valueCtrl = TextEditingController();
+  final _minTransactionCtrl =
+      TextEditingController(text: '50000');
   final _quotaCtrl = TextEditingController(text: '25');
+  String _discountType = 'percentage';
+  DateTime _validFrom = DateTime.now();
+  DateTime _validUntil =
+      DateTime.now().add(const Duration(days: 30));
+  final Set<String> _applicableCategories =
+      <String>{'all'};
 
   @override
   void dispose() {
     _codeCtrl.dispose();
     _titleCtrl.dispose();
     _valueCtrl.dispose();
+    _minTransactionCtrl.dispose();
     _quotaCtrl.dispose();
     super.dispose();
   }
@@ -141,7 +150,11 @@ class _AddPromoDialogState extends State<_AddPromoDialog> {
               TextFormField(
                 controller: _valueCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Diskon (%)'),
+                decoration: InputDecoration(
+                  labelText: _discountType == 'percentage'
+                      ? 'Diskon (%)'
+                      : 'Nilai diskon nominal',
+                ),
                 validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0
                     ? 'Masukkan angka > 0'
                     : null,
@@ -154,6 +167,108 @@ class _AddPromoDialogState extends State<_AddPromoDialog> {
                 validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0
                     ? 'Masukkan kuota > 0'
                     : null,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _minTransactionCtrl,
+                keyboardType: TextInputType.number,
+                decoration:
+                    const InputDecoration(labelText: 'Minimum transaksi'),
+                validator: (v) =>
+                    (int.tryParse(v ?? '') ?? -1) < 0
+                        ? 'Masukkan nominal minimum'
+                        : null,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _discountType,
+                decoration: const InputDecoration(labelText: 'Jenis diskon'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'percentage',
+                    child: Text('Persentase'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'fixed_amount',
+                    child: Text('Nominal tetap'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _discountType = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Valid dari'),
+                subtitle: Text(_validFrom.toLocal().toString().split(' ')[0]),
+                trailing: const Icon(Icons.calendar_month_outlined),
+                onTap: () async {
+                  final selected = await showDatePicker(
+                    context: context,
+                    initialDate: _validFrom,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2100),
+                  );
+                  if (selected != null) {
+                    setState(() => _validFrom = selected);
+                  }
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Berlaku sampai'),
+                subtitle: Text(_validUntil.toLocal().toString().split(' ')[0]),
+                trailing: const Icon(Icons.calendar_month_outlined),
+                onTap: () async {
+                  final selected = await showDatePicker(
+                    context: context,
+                    initialDate: _validUntil,
+                    firstDate: _validFrom,
+                    lastDate: DateTime(2100),
+                  );
+                  if (selected != null) {
+                    setState(() => _validUntil = selected);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final category in const [
+                    'all',
+                    'keperawatan',
+                    'fisioterapi',
+                    'farmasi',
+                    'lab',
+                  ])
+                    FilterChip(
+                      label: Text(category),
+                      selected: _applicableCategories.contains(category),
+                      onSelected: (selected) {
+                        setState(() {
+                          if (category == 'all') {
+                            _applicableCategories
+                              ..clear()
+                              ..add('all');
+                          } else {
+                            _applicableCategories.remove('all');
+                            if (selected) {
+                              _applicableCategories.add(category);
+                            } else {
+                              _applicableCategories.remove(category);
+                            }
+                            if (_applicableCategories.isEmpty) {
+                              _applicableCategories.add('all');
+                            }
+                          }
+                        });
+                      },
+                    ),
+                ],
               ),
             ],
           ),
@@ -172,11 +287,15 @@ class _AddPromoDialogState extends State<_AddPromoDialog> {
                 promoId: 'promo-${DateTime.now().millisecondsSinceEpoch}',
                 code: _codeCtrl.text.trim().toUpperCase(),
                 title: _titleCtrl.text.trim(),
-                discountType: 'percentage',
+                discountType: _discountType,
                 discountValue: int.parse(_valueCtrl.text.trim()),
-                minTransaction: 50000,
+                minTransaction: int.parse(_minTransactionCtrl.text.trim()),
                 quota: int.parse(_quotaCtrl.text.trim()),
                 usedCount: 0,
+                applicableCategories:
+                    _applicableCategories.toList(),
+                validFrom: _validFrom,
+                validUntil: _validUntil,
               ),
             );
           },

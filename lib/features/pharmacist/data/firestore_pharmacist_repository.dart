@@ -29,31 +29,56 @@ class FirestorePharmacistRepository implements PharmacistRepository {
   List<PharmacyOrder> loadInitialOrders() => const [];
 
   Stream<List<PharmacyOrder>> watchOrders() {
+    final uid = _currentUid;
+    if (uid == null) return const Stream.empty();
     return _db
-        .collection('bookings')
-        .where('category_id', isEqualTo: 'farmasi')
-        .orderBy('created_at', descending: true)
+        .collection('users')
+        .doc(uid)
         .snapshots()
-        .asyncMap((snap) async {
-          final orders = <PharmacyOrder>[];
-          for (final doc in snap.docs) {
-            final itemsSnap = await doc.reference
-                .collection('pharmacy_items')
-                .get();
-            final items = itemsSnap.docs.map((itemDoc) {
-              final d = itemDoc.data();
-              return PharmacyItem(
-                itemId: itemDoc.id,
-                itemName: (d['item_name'] as String?) ?? '',
-                quantity: ((d['quantity'] as num?) ?? 1).toInt(),
-                unit: (d['unit'] as String?) ?? 'Item',
-                unitPrice: ((d['unit_price'] as num?) ?? 0).toInt(),
-              );
-            }).toList();
-            orders.add(_orderFromDoc(doc, items));
+        .asyncExpand((userDoc) {
+          final role = userDoc.data()?['role'] as String?;
+          final active = userDoc.data()?['is_active'] == true;
+          if (!active || role == null) return const Stream.empty();
+          if (role == 'pharmacist') {
+            return _db
+                .collection('bookings')
+                .where('category_id', isEqualTo: 'farmasi')
+                .orderBy('created_at', descending: true)
+                .snapshots()
+                .asyncMap(_ordersFromSnapshot);
           }
-          return orders;
+          if (role == 'courier') {
+            return _db
+                .collection('bookings')
+                .where('courier_uid', isEqualTo: uid)
+                .orderBy('scheduled_at')
+                .snapshots()
+                .asyncMap(_ordersFromSnapshot);
+          }
+          return const Stream.empty();
         });
+  }
+
+  Future<List<PharmacyOrder>> _ordersFromSnapshot(
+    QuerySnapshot<Map<String, dynamic>> snap,
+  ) async {
+    final orders = <PharmacyOrder>[];
+    for (final doc in snap.docs) {
+      final itemsSnap =
+          await doc.reference.collection('pharmacy_items').get();
+      final items = itemsSnap.docs.map((itemDoc) {
+        final d = itemDoc.data();
+        return PharmacyItem(
+          itemId: itemDoc.id,
+          itemName: (d['item_name'] as String?) ?? '',
+          quantity: ((d['quantity'] as num?) ?? 1).toInt(),
+          unit: (d['unit'] as String?) ?? 'Item',
+          unitPrice: ((d['unit_price'] as num?) ?? 0).toInt(),
+        );
+      }).toList();
+      orders.add(_orderFromDoc(doc, items));
+    }
+    return orders;
   }
 
   @override
@@ -150,6 +175,22 @@ class FirestorePharmacistRepository implements PharmacistRepository {
       _ => current,
     };
     if (next == null || next == current) return;
+    if (next == 'completed') {
+      final paymentDoc = await _db.collection('payments').doc(bookingId).get();
+      if (!paymentDoc.exists) {
+        throw StateError('Pembayaran pesanan tidak ditemukan.');
+      }
+      final payment = paymentDoc.data();
+      final paymentStatus = payment?['status'] as String?;
+      final paymentSummary =
+          (snap.data()?['payment_summary'] as Map<String, dynamic>?);
+      if (paymentStatus != 'paid' ||
+          paymentSummary?['status'] != 'paid') {
+        throw StateError(
+          'Pesanan hanya dapat diselesaikan setelah pembayaran lunas.',
+        );
+      }
+    }
     await ref.update({
       'status': next,
       'updated_at': FieldValue.serverTimestamp(),
@@ -163,19 +204,13 @@ class FirestorePharmacistRepository implements PharmacistRepository {
 
   Future<void> _confirmCourierCodAsync(String bookingId) async {
     final batch = _db.batch();
-    final paymentSnap = await _db
-        .collection('payments')
-        .where('booking_id', isEqualTo: bookingId)
-        .limit(1)
-        .get();
+    final paymentRef = _db.collection('payments').doc(bookingId);
 
-    for (final doc in paymentSnap.docs) {
-      batch.update(doc.reference, {
-        'status': 'paid',
-        'collected_by_uid': _currentUid,
-        'paid_at': FieldValue.serverTimestamp(),
-      });
-    }
+    batch.update(paymentRef, {
+      'status': 'paid',
+      'collected_by_uid': _currentUid,
+      'paid_at': FieldValue.serverTimestamp(),
+    });
 
     batch.update(_db.collection('bookings').doc(bookingId), {
       'payment_summary.status': 'paid',

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../staff/domain/staff_models.dart';
@@ -150,21 +152,40 @@ class PharmacistController extends ChangeNotifier {
     _orders = List<PharmacyOrder>.from(_repository.loadInitialOrders());
     final repo = _repository;
     if (repo is FirestorePharmacistRepository) {
-      _ordersSub = repo.watchOrders().listen((items) {
-        _orders
-          ..clear()
-          ..addAll(items);
-        notifyListeners();
+      _authSub =
+          FirebaseAuth.instance.authStateChanges().listen((user) async {
+        await _ordersSub?.cancel();
+        _ordersSub = null;
+        if (user == null) return;
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        final data = userDoc.data();
+        if (!userDoc.exists ||
+            data?['is_active'] != true ||
+            (data?['role'] != 'pharmacist' &&
+                data?['role'] != 'courier')) {
+          return;
+        }
+        _ordersSub = repo.watchOrders().listen((items) {
+          _orders
+            ..clear()
+            ..addAll(items);
+          notifyListeners();
+        });
       });
     }
   }
 
   final PharmacistRepository _repository;
   StreamSubscription<List<PharmacyOrder>>? _ordersSub;
+  StreamSubscription<dynamic>? _authSub;
   late final List<PharmacyOrder> _orders;
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _ordersSub?.cancel();
     super.dispose();
   }

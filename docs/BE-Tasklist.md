@@ -105,7 +105,7 @@
 > **PIC:** **Eva** *(Mendukung FE Zalfa)*
 
 ### 4.1. Manajemen Akun, Shift & Ketersediaan Petugas
-- [ ] Service Auth & Role Verification untuk 6 role internal (`admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`), termasuk validasi `is_active == true`. *(Catatan Eva: `lib/core/auth/auth_session.dart` masih memakai `signInAsDemo`, belum disambungkan ke `FirebaseAuth` + baca `users/{uid}` & simpan `fcm_token`.)*
+- [x] Service Auth & Role Verification untuk 6 role internal (`admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`), termasuk validasi `is_active == true`. *(Firebase Auth, baca `users/{uid}`, validasi role/status aktif, sinkronisasi `fcm_token`, dan login internal tersedia di `lib/core/auth/auth_session.dart`; policy/session diuji lewat `flutter test`. Deployment/live Auth belum dilakukan.)*
 - [x] Service toggle `availability_status` (`"available"`, `"busy"`, `"offline"`) pada `users/{uid}` untuk petugas lapangan & kurir. *(Sudah diimplementasikan di `FirestoreStaffTaskRepository` & `StaffTaskController`.)*
 - [x] Service/Query baca jadwal `staff_shifts` milik petugas yang sedang login (`staff_uid == currentUid`). *(Sudah diimplementasikan di `FirestoreStaffTaskRepository.watchMyShifts()`.)*
 
@@ -169,11 +169,11 @@
 - [x] CRUD `service_categories` & `service_packages` (termasuk `simrs_service_code`, `base_price`, `requires_prescription`).
 - [x] Service update `system_settings/global_config` (`pharmacy_rate_per_km`, `max_service_radius_km`, `hospital_coordinates`, `emergency_phone`, `hospital_qris_image_url`).
 - [x] CRUD `promos` (kode promo, tipe & nilai diskon, `min_transaction`, `quota`, `valid_from`, `valid_until`, `is_active`).
-- [x] CRUD akun petugas internal (`users` dengan role staff) dan manajemen jadwal `staff_shifts`. *(Catatan: CRUD `staff_shifts` sudah selesai; form tambah akun petugas internal baru via Admin Auth belum dibuat.)*
+- [x] CRUD akun petugas internal (`users` dengan role staff) dan manajemen jadwal `staff_shifts`. *(Catatan: CRUD `staff_shifts` selesai; UI `createInternalStaff` tersedia di `admin_shifts_screen.dart` dan terhubung melalui `AdminController` & `FirestoreAdminRepository` ke callable `createInternalUser` yang sudah lulus pengujian Firebase Emulator. Pengujian UI form belum dilakukan.)*
 
 ### 6.3. Generator Laporan & Export Data SIMRS
 - [x] Query agregasi data kunjungan selesai (`bookings` + `medical_records` + `service_packages`) berdasarkan rentang tanggal dan status `is_exported_to_simrs`.
-- [ ] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`). *(Catatan Eva: Generator **CSV** sudah ada di `AdminController.generateCsvExport`; generator file **PDF** belum dibuat.)*
+- [x] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`). *(Generator tersedia di `AdminController`; `vital_signs` dipertahankan dari dokumen `medical_records` tanpa mengarang struktur; diuji lewat `flutter test`. Deployment/live export belum dilakukan.)*
 - [x] Service batch update `is_exported_to_simrs = true` pada `bookings` setelah laporan berhasil diekspor Admin.
 
 > **Kontrak FE yang Sudah Tersedia untuk Fase 6 (FE Zalfa):**
@@ -203,7 +203,38 @@
   4. `bookings` (Daftar Tugas Petugas): `assigned_staff_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
   5. `bookings` (Daftar Pengantaran Kurir): `courier_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
 - [ ] Pengujian unit/integrasi alur booking, kalkulasi ongkir & promo di sisi Pasien *(Rinanta)*.
-- [ ] Pengujian Cloud Functions `autoAssignStaff`, `autoAssignCourier`, FCM trigger, dan export SIMRS *(Eva)*.
+- [x] Pengujian Cloud Functions `autoAssignStaff`, `autoAssignCourier`, FCM trigger, dan export SIMRS *(Eva)*. *(Implementasi selesai; `autoAssignStaff`, `autoAssignCourier`, `createInternalUser` [emulator], `test:notifications` [mock `processBookingChange`], rules, medical-records emulator test, serta CSV/PDF export Flutter sudah lulus lokal. Verifikasi pengiriman FCM sungguhan ke perangkat live BELUM TERVERIFIKASI — menunggu deploy Blaze & uji perangkat.)*
+
+### 7.4. Pengujian dan Hardening Pembayaran
+- **Tahap 1 - [EMULATOR TESTED]** Pasien ditolak mengubah `payments.status` menjadi `paid` melalui emulator.
+- **Tahap 1 - [EMULATOR TESTED]** Pasien ditolak mengubah `bookings.payment_summary.status` menjadi `paid`.
+- **Tahap 1 - [EMULATOR TESTED]** Pasien ditolak mengganti `qris_proof_url` setelah payment berstatus `paid`.
+- **Tahap 1 - [EMULATOR TESTED]** Pasien tetap dapat mengunggah/mengganti bukti QRIS sebelum payment lunas.
+- **Tahap 1 - [EMULATOR TESTED]** Admin dapat memverifikasi QRIS yang valid menjadi `paid`, dan staff/kurir yang ditugaskan dapat mengonfirmasi COD.
+- **Tahap 1 - [EMULATOR TESTED]** Staff/kurir yang tidak ditugaskan ditolak mengonfirmasi COD.
+- **Tahap 1 - [BLOCKED]** Nominal payment vs `pricing.grand_total`, satu payment per booking, status failed, dan atomic booking/payment masih menunggu implementasi pihak terkait.
+
+#### Tahap 1A - COD Courier Compatibility
+- **[DONE]** Courier yang ditugaskan pada booking farmasi berstatus `searching_staff` dapat memperbarui `payment_summary` COD menjadi `paid`.
+- **[EMULATOR TESTED]** Courier tidak ditugaskan ditolak.
+- **[EMULATOR TESTED]** Courier ditolak mengubah field booking yang tidak berkaitan atau memproses booking `cancelled`.
+- Batas pengujian: batch payment dan payment_summary lulus pada Firebase Emulator; belum deployed ke production.
+
+#### Tahap 2A - Pharmacy Payment Lock
+- **[DONE]** Pharmacist dapat mengubah pharmacy items dan pricing ketika payment belum paid.
+- **[DONE]** Pharmacist ditolak mengubah pharmacy items dan `pricing.grand_total` setelah payment_summary dan payment deterministik sudah paid.
+- **[EMULATOR TESTED]** User tidak berwenang ditolak mengubah pharmacy items.
+- Lock memakai `payment_summary.status` serta pemeriksaan payment deterministik pada `payments/{bookingId}`.
+
+#### Tahap 2C - Payment Integrity Eva
+- **[DONE]** Repository staff COD menggunakan `payments/{bookingId}` dan memperbarui payment serta `bookings/{bookingId}.payment_summary` dalam satu `WriteBatch`.
+- **[DONE]** Repository courier COD menggunakan `payments/{bookingId}` dan memperbarui payment serta payment_summary dalam satu `WriteBatch`.
+- **[DONE]** Repository admin QRIS menggunakan `payments/{bookingId}` dan memperbarui payment serta payment_summary dalam satu `WriteBatch`.
+- **[EMULATOR TESTED]** Rules memakai relasi `payment.booking_id == documentId`, `booking.patient_uid`, status booking, role penugasan, dan `getAfter()` untuk memastikan batch payment/payment_summary konsisten.
+- **[EMULATOR TESTED]** Payment paid tidak dapat kembali ke `unpaid`; payment_summary paid tidak dapat kembali ke `unpaid/pending_check`.
+- **[EMULATOR TESTED]** Summary paid tanpa payment paid valid ditolak untuk staff, courier, dan admin.
+- **[BLOCKED]** Dependency Rinanta: create payment pasien masih perlu memakai `payments/{bookingId}` agar repository Eva dapat bekerja end-to-end.
+- **[NOT STARTED]** Validasi owner booking dan nominal `amount == grand_total`, atomic create booking/payment, serta migrasi payment lama dengan ID acak masih menunggu Rinanta.
 
 ---
 
