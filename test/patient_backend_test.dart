@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:karitascare/features/auth/data/patient_auth_service.dart';
+import 'package:karitascare/features/patient/data/patient_portal_repository.dart';
 import 'package:karitascare/features/patient/domain/patient_models.dart';
 
 void main() {
@@ -99,6 +100,51 @@ void main() {
       expect(authService.normalizeIndonesianPhone('081234567890'), '+6281234567890');
       expect(authService.normalizeIndonesianPhone('6281234567890'), '+6281234567890');
       expect(authService.normalizeIndonesianPhone('+62812-3456-7890'), '+6281234567890');
+    });
+  });
+
+  group('Deterministic payment payload & status rules', () {
+    test('COD payment starts unpaid with null collector and paid_at', () {
+      final payload = PatientPortalRepository.buildPaymentPayload(
+        bookingId: 'booking-123',
+        patientUid: 'patient-abc',
+        method: 'COD',
+        amount: 150000,
+        createdAt: 'server-ts',
+      );
+
+      expect(payload['booking_id'], 'booking-123');
+      expect(payload['patient_uid'], 'patient-abc');
+      expect(payload['method'], 'cod');
+      expect(payload['amount'], 150000);
+      expect(payload['status'], 'unpaid');
+      expect(payload['qris_proof_url'], isNull);
+      expect(payload['collected_by_uid'], isNull);
+      expect(payload['paid_at'], isNull);
+    });
+
+    test('QRIS without proof starts unpaid, with proof starts pending_verification', () {
+      final withoutProof = PatientPortalRepository.buildPaymentPayload(
+        bookingId: 'booking-456',
+        patientUid: 'patient-abc',
+        method: 'qris',
+        amount: 200000,
+        createdAt: 'server-ts',
+      );
+      expect(withoutProof['method'], 'qris');
+      expect(withoutProof['status'], 'unpaid');
+
+      final withProof = PatientPortalRepository.buildPaymentPayload(
+        bookingId: 'booking-456',
+        patientUid: 'patient-abc',
+        method: 'QRIS',
+        amount: 200000,
+        qrisProofUrl: 'https://example.com/proof.jpg',
+        createdAt: 'server-ts',
+      );
+      expect(withProof['method'], 'qris');
+      expect(withProof['status'], 'pending_verification');
+      expect(withProof['qris_proof_url'], 'https://example.com/proof.jpg');
     });
   });
 }

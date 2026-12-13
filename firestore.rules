@@ -260,20 +260,34 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/payments/$(bookingId)).data.patient_uid == resource.data.patient_uid;
     }
 
+    function isValidPatientPaymentCreate(paymentId) {
+      let payment = request.resource.data;
+      let bookingAfter = getAfter(/databases/$(database)/documents/bookings/$(paymentId)).data;
+      return isActiveUser()
+        && payment.patient_uid == request.auth.uid
+        && payment.booking_id is string
+        && paymentId == payment.booking_id
+        && existsAfter(/databases/$(database)/documents/bookings/$(paymentId))
+        && bookingAfter.patient_uid == request.auth.uid
+        && bookingAfter.status != 'cancelled'
+        && payment.method in ['cod', 'qris']
+        && payment.amount is number
+        && payment.amount == bookingAfter.pricing.grand_total
+        && payment.status in ['unpaid', 'pending_verification']
+        && payment.collected_by_uid == null
+        && payment.paid_at == null;
+    }
+
     function isValidPatientPaymentUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
-      return changed.hasOnly(['qris_proof_url', 'status'])
+      return changed.hasOnly(['method', 'qris_proof_url', 'status'])
         && resource.data.status != 'paid'
-        && request.resource.data.status != 'paid'
+        && request.resource.data.method in ['cod', 'qris']
         && request.resource.data.status in [
           'unpaid',
           'pending_verification',
           'failed'
-        ]
-        && (
-          !changed.hasAny(['qris_proof_url']) ||
-          resource.data.status != 'paid'
-        );
+        ];
     }
 
     function isValidPaymentBookingRelation(payment, paymentId) {
@@ -622,7 +636,7 @@ service cloud.firestore {
         ));
 
       allow create: if isAdmin()
-        || (isActiveUser() && request.resource.data.patient_uid == request.auth.uid);
+        || isValidPatientPaymentCreate(paymentId);
 
       allow update: if (isActiveUser()
             && resource.data.patient_uid == request.auth.uid

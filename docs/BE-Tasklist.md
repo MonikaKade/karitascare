@@ -202,7 +202,7 @@
   3. `bookings` (Riwayat Pasien): `patient_uid (ASC)`, `created_at (DESC)`.
   4. `bookings` (Daftar Tugas Petugas): `assigned_staff_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
   5. `bookings` (Daftar Pengantaran Kurir): `courier_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
-- [ ] Pengujian unit/integrasi alur booking, kalkulasi ongkir & promo di sisi Pasien *(Rinanta)*.
+- [x] Pengujian unit/integrasi alur booking, kalkulasi ongkir & promo di sisi Pasien *(Rinanta)*. *(Unit test `test/patient_backend_test.dart` [9/9] & `test/fida_patient_flow_test.dart` [2/2] lulus; uji emulator/live menunggu environment Firebase Emulator/Blaze.)*
 - [x] Pengujian Cloud Functions `autoAssignStaff`, `autoAssignCourier`, FCM trigger, dan export SIMRS *(Eva)*. *(Implementasi selesai; `autoAssignStaff`, `autoAssignCourier`, `createInternalUser` [emulator], `test:notifications` [mock `processBookingChange`], rules, medical-records emulator test, serta CSV/PDF export Flutter sudah lulus lokal. Verifikasi pengiriman FCM sungguhan ke perangkat live BELUM TERVERIFIKASI — menunggu deploy Blaze & uji perangkat.)*
 
 ### 7.4. Pengujian dan Hardening Pembayaran
@@ -233,8 +233,9 @@
 - **[EMULATOR TESTED]** Rules memakai relasi `payment.booking_id == documentId`, `booking.patient_uid`, status booking, role penugasan, dan `getAfter()` untuk memastikan batch payment/payment_summary konsisten.
 - **[EMULATOR TESTED]** Payment paid tidak dapat kembali ke `unpaid`; payment_summary paid tidak dapat kembali ke `unpaid/pending_check`.
 - **[EMULATOR TESTED]** Summary paid tanpa payment paid valid ditolak untuk staff, courier, dan admin.
-- **[BLOCKED]** Dependency Rinanta: create payment pasien masih perlu memakai `payments/{bookingId}` agar repository Eva dapat bekerja end-to-end.
-- **[NOT STARTED]** Validasi owner booking dan nominal `amount == grand_total`, atomic create booking/payment, serta migrasi payment lama dengan ID acak masih menunggu Rinanta.
+- **[DONE - IN CODE]** Create & update payment pasien di `PatientPortalRepository` sudah memakai `payments/{bookingId}` dan `WriteBatch` atomik bersama `bookings/{bookingId}`.
+- **[DONE - IN RULES]** `firestore.rules` (`isValidPatientPaymentCreate`) sudah memvalidasi `paymentId == booking_id`, owner booking (`getAfter`), `amount == pricing.grand_total`, dan status awal non-`paid` *(belum diuji di Firebase Emulator & belum di-deploy ke production)*.
+- **[NOT STARTED]** Migrasi data payment lama yang masih memakai ID acak (jika sudah ada di environment live/dev).
 
 ---
 

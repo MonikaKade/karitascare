@@ -509,7 +509,8 @@ class PatientPortalRepository {
         ? 'pending_check'
         : 'unpaid';
 
-    await bookingRef.set({
+    final batch = _db.batch();
+    batch.set(bookingRef, {
       'booking_number': bookingNumber,
       'patient_uid': uid,
       'patient_snapshot': {
@@ -559,15 +560,63 @@ class PatientPortalRepository {
     });
 
     if (!isPharmacy) {
-      await createPayment(
-        bookingId: bookingId,
-        method: paymentMethod,
-        amount: grandTotal,
-        qrisProofUrl: qrisProofUrl,
+      final paymentRef = _db.collection('payments').doc(bookingId);
+      batch.set(
+        paymentRef,
+        _buildPaymentPayload(
+          bookingId: bookingId,
+          method: paymentMethod,
+          amount: grandTotal,
+          qrisProofUrl: qrisProofUrl,
+        ),
       );
     }
 
+    await batch.commit();
+
     return bookingId;
+  }
+
+  /// Builds the Firestore payload for `payments/{bookingId}`.
+  static Map<String, dynamic> buildPaymentPayload({
+    required String bookingId,
+    required String patientUid,
+    required String method,
+    required int amount,
+    String? qrisProofUrl,
+    Object? createdAt,
+  }) {
+    final normalizedMethod = method.toLowerCase() == 'qris' ? 'qris' : 'cod';
+    final status = (normalizedMethod == 'qris' && qrisProofUrl != null)
+        ? 'pending_verification'
+        : 'unpaid';
+
+    return {
+      'booking_id': bookingId,
+      'patient_uid': patientUid,
+      'method': normalizedMethod,
+      'amount': amount,
+      'status': status,
+      'qris_proof_url': qrisProofUrl,
+      'collected_by_uid': null,
+      'paid_at': null,
+      'created_at': createdAt ?? FieldValue.serverTimestamp(),
+    };
+  }
+
+  Map<String, dynamic> _buildPaymentPayload({
+    required String bookingId,
+    required String method,
+    required int amount,
+    String? qrisProofUrl,
+  }) {
+    return buildPaymentPayload(
+      bookingId: bookingId,
+      patientUid: uid,
+      method: method,
+      amount: amount,
+      qrisProofUrl: qrisProofUrl,
+    );
   }
 
   Future<String> createPayment({
@@ -576,23 +625,15 @@ class PatientPortalRepository {
     required int amount,
     String? qrisProofUrl,
   }) async {
-    final normalizedMethod = method.toLowerCase() == 'qris' ? 'qris' : 'cod';
-    final status = (normalizedMethod == 'qris' && qrisProofUrl != null)
-        ? 'pending_verification'
-        : 'unpaid';
-
-    final ref = _db.collection('payments').doc();
-    await ref.set({
-      'booking_id': bookingId,
-      'patient_uid': uid,
-      'method': normalizedMethod,
-      'amount': amount,
-      'status': status,
-      'qris_proof_url': qrisProofUrl,
-      'collected_by_uid': null,
-      'paid_at': null,
-      'created_at': FieldValue.serverTimestamp(),
-    });
+    final ref = _db.collection('payments').doc(bookingId);
+    await ref.set(
+      _buildPaymentPayload(
+        bookingId: bookingId,
+        method: method,
+        amount: amount,
+        qrisProofUrl: qrisProofUrl,
+      ),
+    );
     return ref.id;
   }
 
@@ -608,65 +649,72 @@ class PatientPortalRepository {
       bytes: bytes,
     );
 
-    final existing = await _db
-        .collection('payments')
-        .where('booking_id', isEqualTo: bookingId)
-        .where('patient_uid', isEqualTo: uid)
-        .limit(1)
-        .get();
+    final paymentRef = _db.collection('payments').doc(bookingId);
+    final existing = await paymentRef.get();
+    final batch = _db.batch();
 
-    if (existing.docs.isEmpty) {
-      await createPayment(
-        bookingId: bookingId,
-        method: 'qris',
-        amount: amount,
-        qrisProofUrl: proofUrl,
+    if (!existing.exists) {
+      batch.set(
+        paymentRef,
+        _buildPaymentPayload(
+          bookingId: bookingId,
+          method: 'qris',
+          amount: amount,
+          qrisProofUrl: proofUrl,
+        ),
       );
     } else {
-      await existing.docs.first.reference.update({
+      batch.update(paymentRef, {
+        'method': 'qris',
         'qris_proof_url': proofUrl,
         'status': 'pending_verification',
       });
     }
 
-    await _db.collection('bookings').doc(bookingId).update({
+    batch.update(_db.collection('bookings').doc(bookingId), {
       'payment_summary': {'method': 'qris', 'status': 'pending_check'},
       'updated_at': FieldValue.serverTimestamp(),
     });
+    await batch.commit();
   }
 
   Future<void> selectCodPaymentForBooking({
     required String bookingId,
     required int amount,
   }) async {
-    final existing = await _db
-        .collection('payments')
-        .where('booking_id', isEqualTo: bookingId)
-        .where('patient_uid', isEqualTo: uid)
-        .limit(1)
-        .get();
+    final paymentRef = _db.collection('payments').doc(bookingId);
+    final existing = await paymentRef.get();
+    final batch = _db.batch();
 
-    if (existing.docs.isEmpty) {
-      await createPayment(
-        bookingId: bookingId,
-        method: 'cod',
-        amount: amount,
+    if (!existing.exists) {
+      batch.set(
+        paymentRef,
+        _buildPaymentPayload(
+          bookingId: bookingId,
+          method: 'cod',
+          amount: amount,
+        ),
       );
+    } else {
+      batch.update(paymentRef, {
+        'method': 'cod',
+        'qris_proof_url': null,
+        'status': 'unpaid',
+      });
     }
 
-    await _db.collection('bookings').doc(bookingId).update({
+    batch.update(_db.collection('bookings').doc(bookingId), {
       'payment_summary': {'method': 'cod', 'status': 'unpaid'},
       'updated_at': FieldValue.serverTimestamp(),
     });
+    await batch.commit();
   }
 
-  Stream<Map<String, dynamic>?> watchBookingPayment(String bookingId) async* {
-    yield* _db
+  Stream<Map<String, dynamic>?> watchBookingPayment(String bookingId) {
+    return _db
         .collection('payments')
-        .where('booking_id', isEqualTo: bookingId)
-        .where('patient_uid', isEqualTo: uid)
-        .limit(1)
+        .doc(bookingId)
         .snapshots()
-        .map((snap) => snap.docs.isEmpty ? null : snap.docs.first.data());
+        .map((doc) => doc.data());
   }
 }
