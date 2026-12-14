@@ -37,6 +37,264 @@ const demoPackages = <PatientPackage>[
   PatientPackage('lab', 'lab', 'Pengambilan Sampel di Rumah', 'Pengambilan sampel di lokasi pasien oleh petugas.', 'Formulir permintaan lab/pengantar dokter', 100000),
 ];
 
+class HospitalPharmacyItem {
+  const HospitalPharmacyItem({
+    required this.id,
+    required this.packageId, // 'otc' | 'prb' | 'general'
+    required this.name,
+    required this.unit,
+    required this.price,
+    this.categoryNote = '',
+  });
+
+  final String id;
+  final String packageId;
+  final String name;
+  final String unit;
+  final int price;
+  final String categoryNote;
+}
+
+const demoPharmacyCatalog = <HospitalPharmacyItem>[
+  // 1. Pembelian Obat & Alkes OTC
+  HospitalPharmacyItem(
+    id: 'otc-1',
+    packageId: 'otc',
+    name: 'Paracetamol 500 mg',
+    unit: 'Strip (10 tablet)',
+    price: 8000,
+    categoryNote: 'Penurun demam & pereda nyeri',
+  ),
+  HospitalPharmacyItem(
+    id: 'otc-2',
+    packageId: 'otc',
+    name: 'Vitamin C 500 mg',
+    unit: 'Botol (30 tablet)',
+    price: 35000,
+    categoryNote: 'Suplemen daya tahan tubuh',
+  ),
+  HospitalPharmacyItem(
+    id: 'otc-3',
+    packageId: 'otc',
+    name: 'Oralit Sachet',
+    unit: 'Box (10 sachet)',
+    price: 18000,
+    categoryNote: 'Cairan rehidrasi diare',
+  ),
+  HospitalPharmacyItem(
+    id: 'otc-4',
+    packageId: 'otc',
+    name: 'Antasida Doen Kunyah',
+    unit: 'Strip (10 tablet)',
+    price: 7000,
+    categoryNote: 'Pereda maag & asam lambung',
+  ),
+  HospitalPharmacyItem(
+    id: 'otc-5',
+    packageId: 'otc',
+    name: 'Plester Luka & Kasa Steril Set',
+    unit: 'Pack',
+    price: 25000,
+    categoryNote: 'Alkes perawatan luka ringan',
+  ),
+  HospitalPharmacyItem(
+    id: 'otc-6',
+    packageId: 'otc',
+    name: 'Termometer Digital',
+    unit: 'Unit',
+    price: 45000,
+    categoryNote: 'Alat ukur suhu tubuh',
+  ),
+  HospitalPharmacyItem(
+    id: 'otc-7',
+    packageId: 'otc',
+    name: 'Alkohol 70% 100 ml + Povidone Iodine 30 ml',
+    unit: 'Paket',
+    price: 28000,
+    categoryNote: 'Antiseptik & P3K',
+  ),
+
+  // 2. Pengiriman Obat Pasien PRB & Kronis
+  HospitalPharmacyItem(
+    id: 'prb-1',
+    packageId: 'prb',
+    name: 'Amlodipine 5 mg',
+    unit: 'Strip (10 tablet)',
+    price: 12000,
+    categoryNote: 'Obat rutin hipertensi',
+  ),
+  HospitalPharmacyItem(
+    id: 'prb-2',
+    packageId: 'prb',
+    name: 'Metformin 500 mg',
+    unit: 'Strip (10 tablet)',
+    price: 15000,
+    categoryNote: 'Obat rutin diabetes melitus',
+  ),
+  HospitalPharmacyItem(
+    id: 'prb-3',
+    packageId: 'prb',
+    name: 'Glimepiride 2 mg',
+    unit: 'Strip (10 tablet)',
+    price: 22000,
+    categoryNote: 'Obat rutin diabetes melitus',
+  ),
+  HospitalPharmacyItem(
+    id: 'prb-4',
+    packageId: 'prb',
+    name: 'Simvastatin 10 mg',
+    unit: 'Strip (10 tablet)',
+    price: 16000,
+    categoryNote: 'Penurun kolesterol',
+  ),
+  HospitalPharmacyItem(
+    id: 'prb-5',
+    packageId: 'prb',
+    name: 'Captopril 25 mg',
+    unit: 'Strip (10 tablet)',
+    price: 10000,
+    categoryNote: 'Obat rutin hipertensi',
+  ),
+  HospitalPharmacyItem(
+    id: 'prb-6',
+    packageId: 'prb',
+    name: 'Salbutamol Inhaler 100 mcg',
+    unit: 'Tube',
+    price: 65000,
+    categoryNote: 'Terapi asma / PPOK',
+  ),
+
+  // 3. Pengiriman Obat Pasien Umum / Asuransi / Perusahaan
+  HospitalPharmacyItem(
+    id: 'gen-1',
+    packageId: 'general',
+    name: 'Amoxicillin 500 mg',
+    unit: 'Strip (10 kapsul)',
+    price: 18000,
+    categoryNote: 'Antibiotik (wajib resep dokter)',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-2',
+    packageId: 'general',
+    name: 'Cefixime 100 mg',
+    unit: 'Strip (10 kapsul)',
+    price: 42000,
+    categoryNote: 'Antibiotik (wajib resep dokter)',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-3',
+    packageId: 'general',
+    name: 'Omeprazole 20 mg',
+    unit: 'Strip (10 kapsul)',
+    price: 24000,
+    categoryNote: 'Terapi tukak lambung / GERD',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-4',
+    packageId: 'general',
+    name: 'Ondansetron 4 mg',
+    unit: 'Strip (10 tablet)',
+    price: 28000,
+    categoryNote: 'Pereda mual & muntah',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-5',
+    packageId: 'general',
+    name: 'Ketorolac 10 mg',
+    unit: 'Strip (10 tablet)',
+    price: 25000,
+    categoryNote: 'Analgesik pasca tindakan',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-6',
+    packageId: 'general',
+    name: 'Cetirizine 10 mg',
+    unit: 'Strip (10 tablet)',
+    price: 12000,
+    categoryNote: 'Antihistamin / alergi',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-7',
+    packageId: 'general',
+    name: 'Azithromycin 500 mg',
+    unit: 'Strip (6 tablet)',
+    price: 48000,
+    categoryNote: 'Antibiotik (wajib resep dokter)',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-8',
+    packageId: 'general',
+    name: 'Ciprofloxacin 500 mg',
+    unit: 'Strip (10 tablet)',
+    price: 22000,
+    categoryNote: 'Antibiotik (wajib resep dokter)',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-9',
+    packageId: 'general',
+    name: 'Paracetamol 500 mg (Resep)',
+    unit: 'Strip (10 tablet)',
+    price: 8000,
+    categoryNote: 'Penurun demam & pereda nyeri',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-10',
+    packageId: 'general',
+    name: 'Ibuprofen 400 mg',
+    unit: 'Strip (10 tablet)',
+    price: 14000,
+    categoryNote: 'Anti inflamasi & pereda nyeri',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-11',
+    packageId: 'general',
+    name: 'Asam Mefenamat 500 mg',
+    unit: 'Strip (10 kaplet)',
+    price: 15000,
+    categoryNote: 'Pereda nyeri (wajib resep dokter)',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-12',
+    packageId: 'general',
+    name: 'Methylprednisolone 4 mg',
+    unit: 'Strip (10 tablet)',
+    price: 16000,
+    categoryNote: 'Kortikosteroid / anti radang',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-13',
+    packageId: 'general',
+    name: 'Ambroxol 30 mg',
+    unit: 'Strip (10 tablet)',
+    price: 11000,
+    categoryNote: 'Pengencer dahak / batuk berdahak',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-14',
+    packageId: 'general',
+    name: 'N-Acetylcysteine 200 mg',
+    unit: 'Strip (10 kapsul)',
+    price: 26000,
+    categoryNote: 'Mukolitik / batuk berdahak',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-15',
+    packageId: 'general',
+    name: 'Lansoprazole 30 mg',
+    unit: 'Strip (10 kapsul)',
+    price: 28000,
+    categoryNote: 'Terapi asam lambung / maag',
+  ),
+  HospitalPharmacyItem(
+    id: 'gen-16',
+    packageId: 'general',
+    name: 'Vitamin B Kompleks + B12',
+    unit: 'Strip (10 tablet)',
+    price: 32000,
+    categoryNote: 'Suplemen saraf & pemulihan',
+  ),
+];
+
 class PatientAddress {
   const PatientAddress(
     this.label,
@@ -179,6 +437,16 @@ String resolvePharmacyPatientType(String packageId) {
   if (lower.contains('otc')) return 'otc';
   if (lower.contains('prb')) return 'prb_kronis';
   return 'umum';
+}
+
+List<HospitalPharmacyItem> pharmacyItemsForPackage(PatientPackage package) {
+  final key = '${package.id} ${package.name}'.toLowerCase();
+  final groupId = key.contains('otc')
+      ? 'otc'
+      : (key.contains('prb') || key.contains('kronis'))
+          ? 'prb'
+          : 'general';
+  return demoPharmacyCatalog.where((i) => i.packageId == groupId).toList();
 }
 String rupiah(int? value) {
   if (value == null) return 'Menunggu harga farmasi';

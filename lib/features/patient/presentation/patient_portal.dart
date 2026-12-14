@@ -13,6 +13,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_colors.dart';
+
 import '../../../core/auth/auth_session.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -200,7 +202,24 @@ class _PatientPortalState extends State<PatientPortal> {
   Widget catalog(String category) {
     Widget content(List<PatientPackage> packages) => packages.isEmpty ? const Center(child: Text('Belum ada paket aktif')) : listBody([
       if (demo) const Text('Tarif dan aturan dokumen berikut hanya contoh pengujian.'),
-      for (final p in packages) ...[ServicePackageCard(packageName: p.name, description: '${p.description}\n${p.needsDocument ? p.document : 'Tidak memerlukan dokumen (sesuai data paket)'}', priceLabel: rupiah(p.price), requiresPrescription: p.document == 'Resep dokter', onTap: () => open(detail(p))), gap()],
+      for (final p in packages) ...[
+        ServicePackageCard(
+          packageName: p.name,
+          description: '${p.description}\n${p.needsDocument ? p.document : 'Tidak memerlukan dokumen (sesuai data paket)'}',
+          priceLabel: rupiah(p.price),
+          requiresPrescription: p.document == 'Resep dokter',
+          onTap: () => open(
+            demo
+                ? bookingForm(p)
+                : _LiveBookingForm(
+                    package: p,
+                    repository: repository,
+                    onManageAddresses: () => open(addressPage()),
+                  ),
+          ),
+        ),
+        gap(),
+      ],
     ]);
     if (demo) return Scaffold(appBar: AppBar(title: Text(patientCategories[category]!)), body: content(demoPackages.where((p) => p.category == category).toList()));
     return live(patientCategories[category]!, repository.packages(category), content);
@@ -212,6 +231,26 @@ class _PatientPortalState extends State<PatientPortal> {
     gap(),
     Text('Tarif dasar: ${rupiah(p.price)}'),
     Text('Dokumen: ${p.needsDocument ? p.document : 'Tidak diwajibkan menurut data paket'}'),
+    if (p.isPharmacy) ...[
+      gap(),
+      Text('Daftar Obat & Alkes RS Karitas', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 8),
+      for (final item in pharmacyItemsForPackage(p))
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text('${item.unit} • ${item.categoryNote}'),
+            trailing: Text(
+              rupiah(item.price),
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        ),
+    ],
     gap(),
     PrimaryButton(
       label: 'Pesan Sekarang',
@@ -528,10 +567,35 @@ class _BookingFormState extends State<_BookingForm> {
   final key=GlobalKey<FormState>();
   late int selected=widget.activeAddress;
   final notes=TextEditingController();
+  final Map<String, int> _itemQty = {};
   DateTime? schedule;
   String? document;
   @override
   void dispose(){notes.dispose();super.dispose();}
+  void _updateItemQty(HospitalPharmacyItem item, int delta) {
+    setState(() {
+      final next = (_itemQty[item.id] ?? 0) + delta;
+      if (next <= 0) {
+        _itemQty.remove(item.id);
+      } else {
+        _itemQty[item.id] = next;
+      }
+    });
+  }
+  String _buildBookingNotes(PatientPackage p) {
+    final lines = <String>[];
+    if (p.isPharmacy) {
+      for (final item in pharmacyItemsForPackage(p)) {
+        final qty = _itemQty[item.id] ?? 0;
+        if (qty > 0) {
+          lines.add('${item.name} × $qty (${rupiah(item.price * qty)})');
+        }
+      }
+    }
+    final manual = notes.text.trim();
+    if (manual.isNotEmpty) lines.add(manual);
+    return lines.join('\n');
+  }
   @override
   Widget build(BuildContext context){
     final p=widget.package;
@@ -546,7 +610,16 @@ class _BookingFormState extends State<_BookingForm> {
       if(distance!=null&&distance>config.defaultMaxServiceRadiusKm)const Text('Di luar radius layanan demo',style:TextStyle(color:Colors.red)),
       if(p.isPharmacy&&distance!=null)Text('Estimasi ongkir demo: ${rupiah(shippingCost(distance,config.defaultPharmacyRatePerKm))}'),
       if(!p.isPharmacy)DateTimePickerField(label:'Tanggal & jam kunjungan',value:schedule,pickTime:true,firstDate:DateTime(DateTime.now().year,DateTime.now().month,DateTime.now().day),onChanged:(v)=>setState(()=>schedule=v)),
-      const SizedBox(height:12),CustomTextField(controller:notes,label:p.isOtc?'Daftar kebutuhan obat / alkes OTC':'Keluhan / catatan',maxLines:4,validator:p.isOtc?requiredText:null),
+      if(!(p.isPharmacy && resolvePharmacyPatientType(p.id)=='umum'))...[
+        const SizedBox(height:12),
+        CustomTextField(
+          controller:notes,
+          label:p.isOtc?'Daftar kebutuhan obat / alkes OTC':'Keluhan / catatan',
+          maxLines:4,
+          validator:(p.isOtc && _itemQty.isEmpty)?requiredText:null,
+        ),
+      ],
+      if(p.isPharmacy)...[const SizedBox(height:12),_PharmacyQuickPicker(items:pharmacyItemsForPackage(p),quantities:_itemQty,onQtyChanged:_updateItemQty)],
       if(p.needsDocument)...[const SizedBox(height:12),_AttachmentPicker(title:p.document,requiredDocument:true,onChanged:(v)=>setState(()=>document=v))],
       const SizedBox(height:16),PrimaryButton(label:'Lanjut ke checkout',onPressed:()async{
         if(!key.currentState!.validate())return;
@@ -554,7 +627,7 @@ class _BookingFormState extends State<_BookingForm> {
         if(distance>config.defaultMaxServiceRadiusKm){showMessage(context,'Alamat di luar radius layanan.');return;}
         if(!p.isPharmacy&&(schedule==null||!schedule!.isAfter(DateTime.now()))){showMessage(context,'Pilih jadwal di masa mendatang.');return;}
         if(p.needsDocument&&document==null){showMessage(context,'Dokumen wajib dilampirkan.');return;}
-        await widget.onCheckout(a,schedule??DateTime.now(),notes.text.trim(),document??'');
+        await widget.onCheckout(a,schedule??DateTime.now(),_buildBookingNotes(p),document??'');
       }),
     ]))));
   }
@@ -651,6 +724,33 @@ class _LiveBookingFormState extends State<_LiveBookingForm> {
   DateTime? _schedule;
   String? _docName;
   Uint8List? _docBytes;
+  final Map<String, int> _itemQty = {};
+
+  void _updateItemQty(HospitalPharmacyItem item, int delta) {
+    setState(() {
+      final next = (_itemQty[item.id] ?? 0) + delta;
+      if (next <= 0) {
+        _itemQty.remove(item.id);
+      } else {
+        _itemQty[item.id] = next;
+      }
+    });
+  }
+
+  String _buildBookingNotes(PatientPackage p) {
+    final lines = <String>[];
+    if (p.isPharmacy) {
+      for (final item in pharmacyItemsForPackage(p)) {
+        final qty = _itemQty[item.id] ?? 0;
+        if (qty > 0) {
+          lines.add('${item.name} × $qty (${rupiah(item.price * qty)})');
+        }
+      }
+    }
+    final manual = _notes.text.trim();
+    if (manual.isNotEmpty) lines.add(manual);
+    return lines.join('\n');
+  }
 
   @override
   void dispose() {
@@ -742,15 +842,27 @@ class _LiveBookingFormState extends State<_LiveBookingForm> {
                           ),
                           onChanged: (v) => setState(() => _schedule = v),
                         ),
-                      const SizedBox(height: 12),
-                      CustomTextField(
-                        controller: _notes,
-                        label: p.isOtc
-                            ? 'Daftar kebutuhan obat / alkes OTC'
-                            : 'Keluhan / catatan',
-                        maxLines: 4,
-                        validator: p.isOtc ? requiredText : null,
-                      ),
+                      if (!(p.isPharmacy &&
+                          resolvePharmacyPatientType(p.id) == 'umum')) ...[
+                        const SizedBox(height: 12),
+                        CustomTextField(
+                          controller: _notes,
+                          label: p.isOtc
+                              ? 'Daftar kebutuhan obat / alkes OTC'
+                              : 'Keluhan / catatan',
+                          maxLines: 4,
+                          validator:
+                              (p.isOtc && _itemQty.isEmpty) ? requiredText : null,
+                        ),
+                      ],
+                      if (p.isPharmacy) ...[
+                        const SizedBox(height: 12),
+                        _PharmacyQuickPicker(
+                          items: pharmacyItemsForPackage(p),
+                          quantities: _itemQty,
+                          onQtyChanged: _updateItemQty,
+                        ),
+                      ],
                       if (p.needsDocument) ...[
                         const SizedBox(height: 12),
                         _AttachmentPicker(
@@ -793,7 +905,7 @@ class _LiveBookingFormState extends State<_LiveBookingForm> {
                                 config: config,
                                 distanceKmValue: distance,
                                 scheduledAt: _schedule ?? DateTime.now(),
-                                notes: _notes.text.trim(),
+                                notes: _buildBookingNotes(p),
                                 docName: _docName,
                                 docBytes: _docBytes,
                                 repository: widget.repository,
@@ -1105,6 +1217,217 @@ class _LivePaymentPageState extends State<_LivePaymentPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PharmacyQuickPicker extends StatefulWidget {
+  const _PharmacyQuickPicker({
+    required this.items,
+    required this.quantities,
+    required this.onQtyChanged,
+  });
+
+  final List<HospitalPharmacyItem> items;
+  final Map<String, int> quantities;
+  final void Function(HospitalPharmacyItem item, int delta) onQtyChanged;
+
+  @override
+  State<_PharmacyQuickPicker> createState() => _PharmacyQuickPickerState();
+}
+
+class _PharmacyQuickPickerState extends State<_PharmacyQuickPicker> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? widget.items
+        : widget.items
+            .where(
+              (i) =>
+                  i.name.toLowerCase().contains(q) ||
+                  i.categoryNote.toLowerCase().contains(q),
+            )
+            .toList();
+
+    var estimatedTotal = 0;
+    for (final item in widget.items) {
+      estimatedTotal += (widget.quantities[item.id] ?? 0) * item.price;
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Daftar Obat & Alkes RS Karitas',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _searchCtrl,
+              decoration: InputDecoration(
+                hintText: 'Cari nama obat atau kegunaan...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                filled: true,
+                fillColor: AppColors.background,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            const SizedBox(height: 8),
+            if (filtered.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Obat tidak ditemukan.'),
+              )
+            else
+              for (final item in filtered)
+                _PharmacyStepperRow(
+                  item: item,
+                  qty: widget.quantities[item.id] ?? 0,
+                  onIncrement: () => widget.onQtyChanged(item, 1),
+                  onDecrement: () => widget.onQtyChanged(item, -1),
+                ),
+            if (estimatedTotal > 0) ...[
+              const Divider(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Estimasi Total Obat',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    rupiah(estimatedTotal),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PharmacyStepperRow extends StatelessWidget {
+  const _PharmacyStepperRow({
+    required this.item,
+    required this.qty,
+    required this.onIncrement,
+    required this.onDecrement,
+  });
+
+  final HospitalPharmacyItem item;
+  final int qty;
+  final VoidCallback onIncrement;
+  final VoidCallback onDecrement;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  '${item.unit} • ${rupiah(item.price)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (qty <= 0)
+            IconButton(
+              icon: const Icon(
+                Icons.add_circle_outline,
+                color: AppColors.primary,
+              ),
+              tooltip: 'Tambah ${item.name}',
+              onPressed: onIncrement,
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.accent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.remove,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                    tooltip: 'Kurangi ${item.name}',
+                    onPressed: onDecrement,
+                  ),
+                  Text(
+                    '$qty',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(
+                      Icons.add,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                    tooltip: 'Tambah ${item.name}',
+                    onPressed: onIncrement,
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

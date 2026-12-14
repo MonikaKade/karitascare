@@ -8,6 +8,10 @@ import 'package:karitascare/features/patient/presentation/patient_portal.dart';
 void main() {
   test('catalog, distance, shipping, voucher and finished status rules', () {
     expect(demoPackages.length, 16);
+    expect(demoPharmacyCatalog.where((i) => i.packageId == 'otc').isNotEmpty, isTrue);
+    expect(demoPharmacyCatalog.where((i) => i.packageId == 'prb').isNotEmpty, isTrue);
+    expect(demoPharmacyCatalog.where((i) => i.packageId == 'general').isNotEmpty, isTrue);
+    expect(demoPharmacyCatalog.every((i) => i.price > 0), isTrue);
     expect(demoPackages.where((p) => p.category == 'fisioterapi').every((p) => p.needsDocument), isTrue);
     expect(demoPackages.singleWhere((p) => p.id == 'lab').needsDocument, isTrue);
     expect(distanceKm(-9.4, 119.2, -9.4, 119.2), 0);
@@ -38,7 +42,6 @@ void main() {
     }
     await tapVisible('Home Farmasi');
     await tapVisible('Pembelian Obat & Alkes OTC');
-    await tapVisible('Pesan Sekarang');
     await tester.enterText(find.byType(TextFormField).first, 'Alat kesehatan contoh');
     await tapVisible('Lanjut ke checkout');
     expect(find.text('Ringkasan Checkout'), findsOneWidget);
@@ -55,4 +58,65 @@ void main() {
     expect(find.text('Status: Mencari petugas'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'General pharmacy skips detail page, hides notes, supports search & qty stepper',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PatientPortal(
+            session: const UserSession(
+              uid: 'demo-patient',
+              fullName: 'Demo Pasien',
+              role: UserRole.patient,
+            ),
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Home Farmasi'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('Pengiriman Obat Pasien Umum/Asuransi/Perusahaan'),
+      );
+      await tester.pumpAndSettle();
+
+      // Directly on Form Booking, without Keluhan / catatan box
+      expect(find.text('Form Booking'), findsOneWidget);
+      expect(find.text('Keluhan / catatan'), findsNothing);
+
+      // Search for Azithromycin 500 mg
+      await tester.scrollUntilVisible(
+        find.byType(TextField).first,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(find.byType(TextField).first, 'Azithromycin');
+      await tester.pumpAndSettle();
+      expect(find.text('Azithromycin 500 mg'), findsOneWidget);
+      expect(find.text('Amoxicillin 500 mg'), findsNothing);
+
+      // Increment & decrement stepper
+      await tester.tap(find.byTooltip('Tambah Azithromycin 500 mg'));
+      await tester.pumpAndSettle();
+      expect(find.text('1'), findsOneWidget);
+      expect(find.byTooltip('Kurangi Azithromycin 500 mg'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Tambah Azithromycin 500 mg'));
+      await tester.pumpAndSettle();
+      expect(find.text('2'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Kurangi Azithromycin 500 mg'));
+      await tester.pumpAndSettle();
+      expect(find.text('1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
