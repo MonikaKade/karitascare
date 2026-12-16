@@ -1,3 +1,4 @@
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
 Future<void> bootstrapApp({AppConfig? config}) async {
   WidgetsFlutterBinding.ensureInitialized();
   AppConfig.current = config ?? AppConfig.fromEnvironment();
+
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -28,14 +30,26 @@ Future<void> bootstrapApp({AppConfig? config}) async {
   } catch (_) {
     // Fallback to demo mode if platform is unsupported or Firebase init fails.
   }
-  runApp(KaritasCareApp(config: AppConfig.current));
+
+  runApp(
+    KaritasCareApp(
+      config: AppConfig.current,
+      splashDuration: const Duration(seconds: 2),
+    ),
+  );
 }
 
 class KaritasCareApp extends StatefulWidget {
-  const KaritasCareApp({super.key, this.authSession, this.config});
+  const KaritasCareApp({
+    super.key,
+    this.authSession,
+    this.config,
+    this.splashDuration = Duration.zero,
+  });
 
   final AuthSessionNotifier? authSession;
   final AppConfig? config;
+  final Duration splashDuration;
 
   @override
   State<KaritasCareApp> createState() => _KaritasCareAppState();
@@ -51,19 +65,32 @@ class _KaritasCareAppState extends State<KaritasCareApp> {
   @override
   void initState() {
     super.initState();
+
     final useFirestore = Firebase.apps.isNotEmpty;
-    _authSession = widget.authSession ?? AuthSessionNotifier();
+
+    _authSession = widget.authSession ??
+        AuthSessionNotifier(
+          splashDuration: widget.splashDuration,
+        );
+
     _staffTaskController = useFirestore
         ? StaffTaskController(
             firestoreRepository: FirestoreStaffTaskRepository(),
           )
         : StaffTaskController();
+
     _pharmacistController = useFirestore
-        ? PharmacistController(repository: FirestorePharmacistRepository())
+        ? PharmacistController(
+            repository: FirestorePharmacistRepository(),
+          )
         : PharmacistController();
+
     _adminController = useFirestore
-        ? AdminController(repository: FirestoreAdminRepository())
+        ? AdminController(
+            repository: FirestoreAdminRepository(),
+          )
         : AdminController();
+
     _router = createAppRouter(
       _authSession,
       staffTaskController: _staffTaskController,
@@ -82,15 +109,18 @@ class _KaritasCareAppState extends State<KaritasCareApp> {
     _staffTaskController.dispose();
     _pharmacistController.dispose();
     _adminController.dispose();
+
     if (widget.authSession == null) {
       _authSession.dispose();
     }
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final activeConfig = widget.config ?? AppConfig.current;
+
     return MaterialApp.router(
       title: activeConfig.flavor.appTitle,
       debugShowCheckedModeBanner: false,

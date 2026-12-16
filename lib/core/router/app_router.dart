@@ -45,15 +45,15 @@ GoRouter createAppRouter(
   final staffController = staffTaskController ?? StaffTaskController();
   final pharmacyController = pharmacistController ?? PharmacistController();
   final admController = adminController ?? AdminController();
-  return GoRouter(
-    initialLocation: '/splash',
-    refreshListenable: authSession,
-    redirect: (BuildContext context, GoRouterState state) {
-      final location = state.matchedLocation;
+ return GoRouter(
+  initialLocation: '/splash',
+  refreshListenable: authSession,
+  redirect: (BuildContext context, GoRouterState state) {
+    final location = state.matchedLocation;
 
-      if (!authSession.isInitialized) {
-        return location == '/splash' ? null : '/splash';
-      }
+    if (!authSession.isInitialized) {
+      return location == '/splash' ? null : '/splash';
+    }
 
       const publicAuthRoutes = {
         '/login',

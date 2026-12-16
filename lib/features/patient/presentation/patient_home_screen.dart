@@ -4,10 +4,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/auth/auth_session.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_assets.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/design_system.dart';
 import '../data/patient_home_repository.dart';
+import 'patient_navigation.dart';
 
 class PatientHomeScreen extends StatefulWidget {
   const PatientHomeScreen({super.key, required this.session,
@@ -117,9 +119,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   }
 
   Widget _pillars() => LayoutBuilder(builder: (context, constraints) {
-    final width = constraints.maxWidth;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final width = constraints.maxWidth / (scale < 1 ? 1 : scale);
     final columns = width >= 680 ? 4 : width >= 300 ? 2 : 1;
-    final cardWidth = (width - (columns - 1) * AppSpacing.sm) / columns;
+    final cardWidth = (constraints.maxWidth - (columns - 1) * AppSpacing.sm) / columns;
     Widget tile(String title, String asset) => SizedBox(width: cardWidth,
       child: ServiceCategoryCard(title: title, assetPath: asset,
         onTap: () { if (widget.onCatalog != null) { widget.onCatalog!(title); } else { _notice('Katalog belum tersedia.'); } }));
@@ -131,16 +134,47 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     ]);
   });
 
-  Widget _bookingCard(PatientBookingSummary booking) => Card(child: Padding(
+  Widget _bookingCard(PatientBookingSummary booking) => Material(
+    color: AppColors.white,
+    borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+    child: Padding(
+      padding: AppSpacing.pagePadding,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(booking.service, style: AppTextStyles.titleMedium),
+        const SizedBox(height: AppSpacing.xs),
+        Row(children: [
+          const Icon(Icons.receipt_long_outlined, size: 20, color: AppColors.primary),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(child: Text(booking.status, style: AppTextStyles.bodyMedium)),
+        ]),
+        const Divider(height: AppSpacing.lg),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: widget.onOrders ?? () => _notice('Detail pesanan belum tersedia.'),
+          icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+          iconAlignment: IconAlignment.end,
+          label: const Text('Lihat status'),
+        )),
+      ]),
+    ),
+  );
+
+  Widget _promo(String title, String badge) => Container(
     padding: AppSpacing.pagePadding,
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+    ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(booking.service, style: AppTextStyles.titleMedium),
+      Row(children: [
+        const Icon(Icons.local_offer_outlined, size: 20, color: AppColors.primary),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(child: Text(badge, style: AppTextStyles.titleMedium.copyWith(color: AppColors.primary))),
+      ]),
       const SizedBox(height: AppSpacing.xs),
-      Text(booking.status),
-      TextButton(onPressed: widget.onOrders ?? () => _notice('Detail pesanan belum tersedia.'),
-        child: const Text('Lihat status')),
+      Text(title, style: AppTextStyles.bodyLarge),
     ]),
-  ));
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -150,7 +184,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
       if (widget.onProfile != null) IconButton(tooltip: 'Profil', icon: const Icon(Icons.person_outline), onPressed: widget.onProfile),
       IconButton(tooltip: 'Keluar', icon: const Icon(Icons.logout), onPressed: widget.onSignOut),
     ]),
-    bottomNavigationBar: widget.onOrders == null ? null : SafeArea(child: Row(children: [Expanded(child: TextButton.icon(onPressed: widget.onOrders, icon: const Icon(Icons.receipt_long), label: const Text('Pesanan'))), Expanded(child: TextButton.icon(onPressed: widget.onProfile, icon: const Icon(Icons.person_outline), label: const Text('Profil')))])),
+    bottomNavigationBar: widget.onOrders == null ? null : PatientNavigation(
+      onOrders: widget.onOrders!,
+      onProfile: widget.onProfile,
+    ),
     body: SafeArea(child: FutureBuilder<PatientHomeData>(future: _data, builder: (context, snapshot) {
       final data = snapshot.data;
       final loading = snapshot.connectionState != ConnectionState.done || data?.loading == true;
@@ -176,7 +213,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
         if (loading) const LoadingSkeleton(height: 88)
         else if (snapshot.hasError) const Text('Informasi promo belum tersedia.')
         else if (data?.promoAvailable == false) const Text('Data promo belum terverifikasi.')
-        else if (data?.promo != null) PromoBannerCard(title: data!.promo!, discountBadge: data.promoBadge ?? 'Promo')
+        else if (data?.promo != null) _promo(data!.promo!, data.promoBadge ?? 'Promo')
         else const Text('Belum ada promo aktif.'),
         const SizedBox(height: AppSpacing.lg),
         const Text('Pesanan Berjalan', style: AppTextStyles.sectionTitle),

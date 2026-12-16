@@ -48,6 +48,14 @@ class AuthSessionNotifier extends ChangeNotifier {
   static bool isInternalRole(UserRole role) => internalRoles.contains(role);
   UserSession? _currentUser;
   bool _isInitialized = false;
+
+final Duration _splashDuration;
+
+AuthSessionNotifier({
+  Duration splashDuration = Duration.zero,
+}) : _splashDuration = splashDuration;
+final Stopwatch _startupTimer = Stopwatch()..start();
+Timer? _splashTimer;
   StreamSubscription<User?>? _authSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
   _userDocumentSubscription;
@@ -58,11 +66,22 @@ class AuthSessionNotifier extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
   bool get isAuthenticated => _currentUser != null && _currentUser!.isActive;
 
-  void markInitialized() {
-    if (_isInitialized) return;
-    _isInitialized = true;
-    notifyListeners();
+ void markInitialized() {
+  if (_isInitialized) return;
+
+  final remaining = _splashDuration - _startupTimer.elapsed;
+
+  if (remaining > Duration.zero) {
+    _splashTimer ??= Timer(remaining, () {
+      _splashTimer = null;
+      markInitialized();
+    });
+    return;
   }
+
+  _isInitialized = true;
+  notifyListeners();
+}
 
   void startAuthListener() {
     if (Firebase.apps.isEmpty) {
@@ -178,11 +197,15 @@ class AuthSessionNotifier extends ChangeNotifier {
     }
   }
 
-  void setSession(UserSession? session) {
-    _currentUser = session;
-    _isInitialized = true;
+ void setSession(UserSession? session) {
+  _currentUser = session;
+
+  if (!_isInitialized) {
+    markInitialized();
+  } else {
     notifyListeners();
   }
+}
 
   /// Commits a session returned by the patient auth contract only when it is
   /// explicitly a patient session. This also invalidates older auth callbacks.
@@ -306,11 +329,12 @@ class AuthSessionNotifier extends ChangeNotifier {
     setSession(null);
   }
 
-  @override
-  void dispose() {
-    _authSubscription?.cancel();
-    _userDocumentSubscription?.cancel();
-    _fcmTokenSubscription?.cancel();
-    super.dispose();
-  }
+ @override
+void dispose() {
+  _splashTimer?.cancel();
+  _authSubscription?.cancel();
+  _userDocumentSubscription?.cancel();
+  _fcmTokenSubscription?.cancel();
+  super.dispose();
+}
 }

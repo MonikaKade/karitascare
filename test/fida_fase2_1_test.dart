@@ -31,6 +31,39 @@ Future<void> mountHome(WidgetTester tester, PatientHomeRepository repository,
 }
 
 void main() {
+  testWidgets('Beranda tetap terbaca di layar sempit dengan teks 200%', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    String? selected;
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(320, 720), textScaler: TextScaler.linear(2)),
+        child: PatientHomeScreen(
+          session: const UserSession(uid: 'demo', fullName: 'Demo Pasien', role: UserRole.patient),
+          repository: const DemoPatientHomeRepository(),
+          onSignOut: () {},
+          onProfile: () {},
+          onOrders: () {},
+          onCatalog: (title) => selected = title,
+          isDemo: true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final service = find.text('Home Fisioterapi');
+    await tester.scrollUntilVisible(service, 150);
+    await tester.pumpAndSettle();
+    await tester.tap(service);
+    await tester.pumpAndSettle();
+    expect(selected, 'Home Fisioterapi');
+    await tester.scrollUntilVisible(find.text('Lihat status'), 150);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home demo, address selection, pillars and booking at 390x844', (tester) async {
     await mountHome(tester, const DemoPatientHomeRepository());
     await tester.pumpAndSettle();
