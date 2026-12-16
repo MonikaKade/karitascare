@@ -5,9 +5,11 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../../core/config/app_config.dart';
 import '../domain/patient_models.dart';
+import 'checkout_submission.dart';
 
 /// Result of claiming a promo via the `claimPromo` Cloud Function.
 class ClaimedPromoResult {
@@ -368,31 +370,51 @@ class PatientPortalRepository {
     });
   }
 
+  // Called only for a verified booking returned by booking() for this patient.
+  Stream<List<Map<String, dynamic>>> pharmacyItems(String bookingId) {
+    return _db
+        .collection('bookings')
+        .doc(bookingId)
+        .collection('pharmacy_items')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+  }
+
   // ---------------------------------------------------------------------------
   // Fase 3.1 & 3.2: Booking, Upload Dokumen, Promo & Pembayaran
   // ---------------------------------------------------------------------------
+
+  Future<String> _upload(String folder, String bookingId, CheckoutFile file) async {
+    final ref = _storage.ref('$folder/$uid/$bookingId/${file.name}');
+    var stage = 'putData';
+    try {
+      final snapshot = await ref.putData(
+        file.bytes,
+        SettableMetadata(contentType: file.contentType),
+      );
+      if (snapshot.state != TaskState.success) {
+        throw FirebaseException(plugin: 'firebase_storage', code: 'upload-failed');
+      }
+      stage = 'getDownloadURL';
+      return await snapshot.ref.getDownloadURL();
+    } on FirebaseException catch (error) {
+      // No patient identifiers, file names, URLs or tokens in diagnostic logs.
+      debugPrint('Checkout Storage $folder $stage: ${error.code}');
+      rethrow;
+    }
+  }
 
   Future<String> uploadPrescription({
     required String bookingId,
     required String fileName,
     required Uint8List bytes,
-  }) async {
-    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final ref = _storage.ref('prescriptions/$uid/$bookingId/$safeName');
-    await ref.putData(bytes);
-    return ref.getDownloadURL();
-  }
+  }) => _upload('prescriptions', bookingId, checkoutFile(fileName, bytes));
 
   Future<String> uploadPaymentProof({
     required String bookingId,
     required String fileName,
     required Uint8List bytes,
-  }) async {
-    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final ref = _storage.ref('payment_proofs/$uid/$bookingId/$safeName');
-    await ref.putData(bytes);
-    return ref.getDownloadURL();
-  }
+  }) => _upload('payment_proofs', bookingId, checkoutFile(fileName, bytes));
 
   Future<ClaimedPromoResult> claimPromo({
     String? promoId,
@@ -426,9 +448,10 @@ class PatientPortalRepository {
     Uint8List? prescriptionBytes,
     PatientPromo? promo,
     String paymentMethod = 'cod', // 'cod' | 'qris'
-    String? paymentProofFileName,
-    Uint8List? paymentProofBytes,
   }) async {
+    final document = package.needsDocument
+        ? checkoutFile(prescriptionFileName, prescriptionBytes)
+        : null;
     final config = await loadGlobalConfig();
     final distance = distanceKm(
       config.hospitalLatitude,
@@ -449,25 +472,9 @@ class PatientPortalRepository {
     final bookingId = bookingRef.id;
     final bookingNumber = generateBookingNumber(DateTime.now());
 
-    String? prescriptionUrl;
-    if (prescriptionBytes != null && prescriptionFileName != null) {
-      prescriptionUrl = await uploadPrescription(
-        bookingId: bookingId,
-        fileName: prescriptionFileName,
-        bytes: prescriptionBytes,
-      );
-    }
-
-    String? qrisProofUrl;
-    if (paymentMethod == 'qris' &&
-        paymentProofBytes != null &&
-        paymentProofFileName != null) {
-      qrisProofUrl = await uploadPaymentProof(
-        bookingId: bookingId,
-        fileName: paymentProofFileName,
-        bytes: paymentProofBytes,
-      );
-    }
+    final prescriptionUrl = document == null
+        ? null
+        : await _upload('prescriptions', bookingId, document);
 
     final isPharmacy = package.isPharmacy;
     final deliveryFee = isPharmacy
@@ -498,16 +505,10 @@ class PatientPortalRepository {
     } else if (package.needsDocument || prescriptionUrl != null) {
       initialStatus = 'pending_verification';
     } else if (paymentMethod == 'qris') {
-      initialStatus = qrisProofUrl != null
-          ? 'pending_verification'
-          : 'waiting_payment';
+      initialStatus = 'waiting_payment';
     } else {
       initialStatus = 'searching_staff';
     }
-
-    final paymentSummaryStatus = (paymentMethod == 'qris' && qrisProofUrl != null)
-        ? 'pending_check'
-        : 'unpaid';
 
     final batch = _db.batch();
     batch.set(bookingRef, {
@@ -552,7 +553,7 @@ class PatientPortalRepository {
       },
       'payment_summary': {
         'method': isPharmacy ? 'cod' : paymentMethod,
-        'status': paymentSummaryStatus,
+        'status': 'unpaid',
       },
       'is_exported_to_simrs': false,
       'created_at': FieldValue.serverTimestamp(),
@@ -567,7 +568,6 @@ class PatientPortalRepository {
           bookingId: bookingId,
           method: paymentMethod,
           amount: grandTotal,
-          qrisProofUrl: qrisProofUrl,
         ),
       );
     }
@@ -597,7 +597,7 @@ class PatientPortalRepository {
       'method': normalizedMethod,
       'amount': amount,
       'status': status,
-      'qris_proof_url': qrisProofUrl,
+      'qris_proof_url': normalizedMethod == 'qris' ? qrisProofUrl : null,
       'collected_by_uid': null,
       'paid_at': null,
       'created_at': createdAt ?? FieldValue.serverTimestamp(),
