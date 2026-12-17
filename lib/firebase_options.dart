@@ -8,10 +8,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -30,15 +27,26 @@ class DefaultFirebaseOptions {
     appId: '1:1051599786265:android:38b4c673f203fdb0c83588',
     messagingSenderId: '1051599786265',
     projectId: 'karitascare',
+    databaseURL: 'https://karitascare-default-rtdb.asia-southeast1.firebasedatabase.app',
     storageBucket: 'karitascare.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBhJZlTJg6iRjNdguaygGX37xZbjBH-4E4',
     appId: '1:1051599786265:ios:21d8a77a6d5e3f4ac83588',
     messagingSenderId: '1051599786265',
     projectId: 'karitascare',
+    databaseURL: 'https://karitascare-default-rtdb.asia-southeast1.firebasedatabase.app',
     storageBucket: 'karitascare.firebasestorage.app',
     iosBundleId: 'com.karitasweetabula.karitascare',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyCg7AmtjzucEFnr9pHp6nx-fzyi6keC-as',
+    appId: '1:1051599786265:web:dd47789e5ee9e08bc83588',
+    messagingSenderId: '1051599786265',
+    projectId: 'karitascare',
+    authDomain: 'karitascare.firebaseapp.com',
+    databaseURL: 'https://karitascare-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'karitascare.firebasestorage.app',
+    measurementId: 'G-L7EE899H1S',
   );
 }

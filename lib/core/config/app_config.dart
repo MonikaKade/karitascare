@@ -80,6 +80,9 @@ class AppConfig {
 
   bool get isDev => flavor == AppFlavor.dev;
   bool get isProd => flavor == AppFlavor.prod;
+  String get firebaseEnvironmentName =>
+      useFirebaseEmulator ? 'emulator' : 'live';
 
   static AppConfig current = AppConfig.fromEnvironment();
+  static String? firebaseInitializationError;
 }
