@@ -169,7 +169,7 @@
 - [x] CRUD `service_categories` & `service_packages` (termasuk `simrs_service_code`, `base_price`, `requires_prescription`).
 - [x] Service update `system_settings/global_config` (`pharmacy_rate_per_km`, `max_service_radius_km`, `hospital_coordinates`, `emergency_phone`, `hospital_qris_image_url`).
 - [x] CRUD `promos` (kode promo, tipe & nilai diskon, `min_transaction`, `quota`, `valid_from`, `valid_until`, `is_active`).
-- [x] CRUD akun petugas internal (`users` dengan role staff) dan manajemen jadwal `staff_shifts`. *(Catatan: CRUD `staff_shifts` selesai; UI `createInternalStaff` tersedia di `admin_shifts_screen.dart` dan terhubung melalui `AdminController` & `FirestoreAdminRepository` ke callable `createInternalUser` yang sudah lulus pengujian Firebase Emulator. Pengujian UI form belum dilakukan.)*
+- [x] CRUD akun petugas internal (`users` dengan role staff) dan manajemen jadwal `staff_shifts`. *(Catatan: CRUD `staff_shifts` selesai; UI `createInternalStaff` tersedia di `admin_shifts_screen.dart` [teruji widget test `test/admin_shifts_create_staff_test.dart`] dan terhubung melalui `AdminController` & `FirestoreAdminRepository` ke callable `createInternalUser` yang sudah lulus pengujian Firebase Emulator.)*
 
 ### 6.3. Generator Laporan & Export Data SIMRS
 - [x] Query agregasi data kunjungan selesai (`bookings` + `medical_records` + `service_packages`) berdasarkan rentang tanggal dan status `is_exported_to_simrs`.
