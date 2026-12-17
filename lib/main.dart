@@ -1,5 +1,10 @@
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,13 +27,23 @@ Future<void> main() async {
 Future<void> bootstrapApp({AppConfig? config}) async {
   WidgetsFlutterBinding.ensureInitialized();
   AppConfig.current = config ?? AppConfig.fromEnvironment();
+  AppConfig.firebaseInitializationError = null;
 
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-  } catch (_) {
-    // Fallback to demo mode if platform is unsupported or Firebase init fails.
+    if (AppConfig.current.useFirebaseEmulator) {
+      final emulatorHost = kIsWeb ? '127.0.0.1' : 'localhost';
+      await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
+      FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8080);
+      await FirebaseStorage.instance.useStorageEmulator(emulatorHost, 9199);
+      FirebaseFunctions.instanceFor(region: 'asia-southeast2')
+          .useFunctionsEmulator(emulatorHost, 5001);
+    }
+  } catch (error) {
+    AppConfig.firebaseInitializationError =
+        'Firebase gagal diinisialisasi: $error';
   }
 
   runApp(
@@ -98,9 +113,7 @@ class _KaritasCareAppState extends State<KaritasCareApp> {
       adminController: _adminController,
     );
 
-    if (!_authSession.isInitialized) {
-      Future.microtask(_authSession.markInitialized);
-    }
+    _authSession.startAuthListener();
   }
 
   @override
