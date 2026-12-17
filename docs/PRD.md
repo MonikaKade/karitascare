@@ -2,7 +2,7 @@
 
 **Nama Produk:** Karitas Home Care (Aplikasi Layanan Kesehatan Rumah RS Karitas Weetabula)  
 **Institusi:** Rumah Sakit Karitas Weetabula (Jl. Bulgur No. 1, Kec. Tambolaka, Sumba Barat Daya, NTT)  
-**Platform & Tech Stack:** Mobile App (Android/iOS - Flutter) & Backend-as-a-Service (Firebase: Auth, Cloud Firestore, Cloud Storage, Cloud Functions, FCM)  
+**Platform & Tech Stack:** Mobile App (Android/iOS) dan Flutter Web & Backend-as-a-Service (Firebase: Auth, Cloud Firestore, Cloud Storage, Cloud Functions, FCM)  
 **Status Dokumen:** v1.0 (MVP / Tahap Uji Coba)  
 
 ---

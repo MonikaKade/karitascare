@@ -4,8 +4,67 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:karitascare/core/auth/auth_session.dart';
 import 'package:karitascare/core/auth/user_role.dart';
 import 'package:karitascare/main.dart';
+import 'package:karitascare/firebase_options.dart';
+import 'package:karitascare/core/config/app_config.dart';
+import 'package:karitascare/features/admin/data/admin_repository.dart';
+import 'package:karitascare/features/admin/domain/admin_models.dart';
+import 'package:karitascare/features/staff/domain/staff_models.dart';
 
 void main() {
+  test('SIMRS CSV and PDF exports include required SIMRS fields', () async {
+    final controller = AdminController();
+    final row = AdminOrder(
+      bookingId: 'booking-1',
+      bookingNumber: 'KHC-20261212-001',
+      patientName: 'Pasien Uji',
+      noRmRs: 'RM-001',
+      categoryId: 'lab',
+      categoryName: 'Home Lab',
+      packageName: 'Pengambilan Sampel',
+      simrsServiceCode: 'SIMRS-LAB-001',
+      scheduledAt: DateTime(2026, 12, 12, 9, 30),
+      status: AdminOrderStatus.completed,
+      isPrescriptionVerified: true,
+      paymentMethod: PaymentMethod.qris,
+      paymentStatus: PaymentStatus.paid,
+      grandTotal: 250000,
+      clinicalSummary: 'Hasil lab tersedia',
+      icdNotes: 'Z00.0',
+      isExportedToSimrs: false,
+    );
+
+    final csv = controller.generateCsvExport([row]);
+    expect(csv, contains('no_rm_rs'));
+    expect(csv, contains('service_code'));
+    expect(csv, contains('icd_notes'));
+    expect(csv, contains('is_exported_to_simrs'));
+    expect(csv, contains('RM-001'));
+    expect(csv, contains('SIMRS-LAB-001'));
+    expect(csv, contains('Z00.0'));
+    expect(csv, contains('false'));
+
+    final pdf = await controller.generatePdfExport([row]);
+    expect(pdf.isNotEmpty, isTrue);
+  });
+  test('Firebase Web config uses the existing KaritasCare project', () {
+    expect(DefaultFirebaseOptions.web.projectId, 'karitascare');
+    expect(
+      DefaultFirebaseOptions.web.appId,
+      '1:1051599786265:web:dd47789e5ee9e08bc83588',
+    );
+  });
+  test('AppConfig exposes emulator and live environment separation', () {
+    const emulator = AppConfig(
+      flavor: AppFlavor.dev,
+      useFirebaseEmulator: true,
+    );
+    const live = AppConfig(
+      flavor: AppFlavor.prod,
+      useFirebaseEmulator: false,
+    );
+    expect(emulator.firebaseEnvironmentName, 'emulator');
+    expect(live.firebaseEnvironmentName, 'live');
+  });
   test('UserRole.fromString parses all 7 Firestore role values', () {
     expect(UserRole.fromString('patient'), UserRole.patient);
     expect(UserRole.fromString('admin'), UserRole.admin);
@@ -15,6 +74,28 @@ void main() {
     expect(UserRole.fromString('pharmacist'), UserRole.pharmacist);
     expect(UserRole.fromString('courier'), UserRole.courier);
     expect(UserRole.fromString('unknown'), isNull);
+  });
+
+  test('AuthSessionNotifier accepts exactly the six internal roles', () {
+    expect(AuthSessionNotifier.isInternalRole(UserRole.admin), isTrue);
+    expect(AuthSessionNotifier.isInternalRole(UserRole.nurse), isTrue);
+    expect(
+      AuthSessionNotifier.isInternalRole(UserRole.physiotherapist),
+      isTrue,
+    );
+    expect(AuthSessionNotifier.isInternalRole(UserRole.labAnalyst), isTrue);
+    expect(AuthSessionNotifier.isInternalRole(UserRole.pharmacist), isTrue);
+    expect(AuthSessionNotifier.isInternalRole(UserRole.courier), isTrue);
+    expect(AuthSessionNotifier.isInternalRole(UserRole.patient), isFalse);
+  });
+
+  test('AuthSessionNotifier logout clears a demo session', () async {
+    final session = AuthSessionNotifier()..signInAsDemo(UserRole.nurse);
+    expect(session.isAuthenticated, isTrue);
+    await session.signOut();
+    expect(session.currentUser, isNull);
+    expect(session.isAuthenticated, isFalse);
+    session.dispose();
   });
 
   testWidgets('Unauthenticated user is redirected to LoginScreen', (
