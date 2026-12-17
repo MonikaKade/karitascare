@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/auth/user_role.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -37,7 +38,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   _LoginMode _mode = _LoginMode.email;
   bool _obscurePassword = true;
+  bool _internalLogin = false;
   bool _isSubmitting = false;
+  bool _demoModeEnabled = false;
   String? _errorMessage;
 
   @override
@@ -55,12 +58,21 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
     try {
-      final session = await widget.authService.signInWithEmail(
-        email: _emailController.text,
-        password: _passwordController.text,
-      );
+      final session = _internalLogin
+          ? await widget.authSession.signInInternalWithEmail(
+              email: _emailController.text,
+              password: _passwordController.text,
+            )
+          : await widget.authService.signInWithEmail(
+              email: _emailController.text,
+              password: _passwordController.text,
+            );
       if (!mounted) return;
-      widget.authSession.setSession(session);
+      if (_internalLogin) {
+        widget.authSession.setSession(session);
+      } else {
+        widget.authSession.acceptPatientSession(session);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -115,6 +127,8 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: AppSpacing.sm),
             _buildHeader(),
             const SizedBox(height: AppSpacing.lg),
+            _buildAudienceToggle(),
+            const SizedBox(height: AppSpacing.md),
             _buildModeToggle(),
             const SizedBox(height: AppSpacing.md),
             if (_errorMessage != null) ...[
@@ -150,8 +164,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
-            _buildDemoRoleSection(),
+            if (!_internalLogin && AppConfig.current.isDev) ...[
+              const SizedBox(height: AppSpacing.lg),
+              _buildDemoRoleSection(),
+            ],
           ],
         ),
       ),
@@ -261,6 +277,23 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Widget _buildAudienceToggle() {
+    return SegmentedButton<bool>(
+      segments: const [
+        ButtonSegment(value: false, label: Text('Pasien')),
+        ButtonSegment(value: true, label: Text('Petugas RS')),
+      ],
+      selected: {_internalLogin},
+      onSelectionChanged: (selection) {
+        setState(() {
+          _internalLogin = selection.single;
+          _mode = _LoginMode.email;
+          _errorMessage = null;
+        });
+      },
+    );
+  }
+
   Widget _buildEmailForm() {
     return Form(
       key: _emailFormKey,
@@ -357,7 +390,7 @@ class _LoginScreenState extends State<LoginScreen> {
             label: 'Kirim Kode OTP',
             icon: Icons.sms_outlined,
             isLoading: _isSubmitting,
-            onPressed: _submitPhoneOtp,
+            onPressed: _internalLogin ? null : _submitPhoneOtp,
           ),
         ],
       ),
@@ -391,18 +424,28 @@ class _LoginScreenState extends State<LoginScreen> {
           style: AppTextStyles.caption,
         ),
         children: [
-          const SizedBox(height: AppSpacing.xs),
-          for (final role in UserRole.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child: SecondaryButton(
-                label: 'Masuk sebagai ${role.displayName}',
-                variant: role == UserRole.patient
-                    ? SecondaryButtonVariant.filled
-                    : SecondaryButtonVariant.outlined,
-                onPressed: () => widget.authSession.signInAsDemo(role),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Aktifkan mode demo lokal'),
+            value: _demoModeEnabled,
+            onChanged: (value) => setState(() => _demoModeEnabled = value),
+          ),
+          if (!_demoModeEnabled)
+            const Text('Aktifkan mode demo untuk menampilkan role uji.'),
+          if (_demoModeEnabled) ...[
+            const SizedBox(height: AppSpacing.xs),
+            for (final role in UserRole.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: SecondaryButton(
+                  label: 'Masuk sebagai ${role.displayName}',
+                  variant: role == UserRole.patient
+                      ? SecondaryButtonVariant.filled
+                      : SecondaryButtonVariant.outlined,
+                  onPressed: () => widget.authSession.signInAsDemo(role),
+                ),
               ),
-            ),
+          ],
         ],
       ),
     );
