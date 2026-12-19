@@ -24,13 +24,13 @@
 
 | Fase | Judul Fase | PIC | Status |
 | :--- | :--- | :--- | :--- |
-| Fase 1 | Setup Firebase Project, Skema Firestore & Seed Data Awal | **Rinanta & Eva** | Sedang Berjalan *(Eva: Functions, Emulator, `global_config` & seed users selesai; Rinanta: seed `service_categories` & `service_packages` selesai di `seed.ts`; `flutterfire configure` & Blaze menunggu)* |
+| Fase 1 | Setup Firebase Project, Skema Firestore & Seed Data Awal | **Rinanta & Eva** | **PARTIAL** *(Lokal/Emulator: **DONE** — Functions lint/build, `global_config` & `seed.ts` terverifikasi; Live: **BLOCKED** — Auth provider, Storage/Functions/FCM & Blaze Plan menunggu)* |
 | Fase 2 | Layanan Backend Autentikasi, Profil, Lokasi & Katalog (Sisi Pasien) | **Rinanta** | Selesai di Kode *(Auth OTP, FCM token, Profil, Alamat & Radius, Katalog, Promo & Rekam Medis)* |
 | Fase 3 | Layanan Backend Booking, Ongkir, Promo, Pembayaran & Tracking (Sisi Pasien) | **Rinanta** | Selesai di Kode *(`claimPromo` Cloud Function, Booking Alur A & B, Upload Resep & Bukti QRIS, Real-Time Stream)* |
-| Fase 4 | Layanan Backend Shift, Auto-Matching & Notifikasi FCM (Sisi Internal RS) | **Eva** | Sedang Berjalan *(Cloud Functions & repo staff selesai; Auth & deploy menunggu)* |
-| Fase 5 | Layanan Backend Operasional Petugas Lapangan, Farmasi & Kurir | **Eva** | Sedang Berjalan *(Repository Firestore/Storage & UI wiring selesai; uji live menunggu)* |
-| Fase 6 | Layanan Backend Admin Dashboard, Master Data & Export SIMRS | **Eva** | Sedang Berjalan *(FirestoreAdminRepository & CSV selesai; Export PDF menunggu)* |
-| Fase 7 | Firestore Security Rules, Storage Rules, Composite Indexes & Pengujian | **Rinanta & Eva** | Sedang Berjalan *(Rules & 5 Indexes selesai & tervalidasi; deploy & uji menunggu)* |
+| Fase 4 | Layanan Backend Shift, Auto-Matching & Notifikasi FCM (Sisi Internal RS) | **Eva** | **DONE** *(Lokal/Emulator)* / **PENDING LIVE** *(Auth internal, `autoAssignStaff`, `autoAssignCourier`, `resetDailyTaskCounts`, `onBookingStatusChanged` lulus `flutter test` & Emulator; deploy Blaze & uji FCM HP fisik menunggu)* |
+| Fase 5 | Layanan Backend Operasional Petugas Lapangan, Farmasi & Kurir | **Eva** | **DONE** *(Lokal/Emulator)* / **PENDING LIVE** *(Repository Firestore/Storage, COD atomik, `medical_records` & UI wiring lulus `flutter test` 83/83 & Emulator; uji Firebase Live menunggu)* |
+| Fase 6 | Layanan Backend Admin Dashboard, Master Data & Export SIMRS | **Eva** | **DONE** *(Lokal/Emulator)* / **PENDING LIVE** *(`FirestoreAdminRepository`, `createInternalUser`, CSV & PDF export SIMRS lulus `flutter test` 83/83 & Emulator; uji Firebase Live menunggu)* |
+| Fase 7 | Firestore Security Rules, Storage Rules, Composite Indexes & Pengujian | **Rinanta & Eva** | **DONE** *(Lokal/Emulator)* / **PENDING LIVE** *(Rules, 5 Indexes, `test:rules`, `test:storage-rules`, `test:booking-price-rules`, `test:payment-rules` & integration tests lulus 100%; deploy Live menunggu)* |
 
 ---
 
@@ -39,19 +39,19 @@
 
 ### 1.1. Konfigurasi Firebase Project *(Rinanta & Eva)*
 - [x] Buat & konfigurasi Firebase Project untuk **Karitas Home Care** (Android & iOS apps). *(App Android & iOS `com.karitasweetabula.karitascare` sudah didaftarkan ke `karitascare` via Firebase MCP; `firebase_options.dart`, `google-services.json`, `GoogleService-Info.plist`, plugin Gradle, dan `main.dart` sudah terpasang.)*
-- [ ] Aktifkan **Firebase Authentication** (Provider: Email/Password dan Phone/OTP). *(Catatan: Emulator Auth sudah aktif; provider di Firebase Console live perlu dipastikan aktif.)*
-- [ ] Aktifkan **Cloud Firestore**, **Firebase Storage**, **Cloud Functions** (Node.js/TypeScript), dan **Firebase Cloud Messaging (FCM)**. *(Catatan: Firestore `(default)` sudah aktif. Project `karitascare` masih `Billing Enabled: No` — perlu upgrade ke **Blaze plan** sebelum deploy Cloud Functions ke produksi.)*
-- [x] Setup project Cloud Functions (`functions/`) lengkap dengan linter & emulator suite untuk pengujian lokal. *(ESLint, TypeScript `rootDir: src`, `firebase.json` emulators, serta `npm run lint` & `npm run build` sudah terverifikasi.)*
+- [ ] Aktifkan **Firebase Authentication** (Provider: Email/Password dan Phone/OTP). *(Status: **BLOCKED** — Emulator Auth sudah aktif; aktivasi provider di Firebase Console Live menunggu akses/koordinasi tim.)*
+- [ ] Aktifkan **Cloud Firestore**, **Firebase Storage**, **Cloud Functions** (Node.js/TypeScript), dan **Firebase Cloud Messaging (FCM)**. *(Status: **BLOCKED** — Firestore `(default)` sudah aktif. Project `karitascare` masih `Billing Enabled: No` — perlu upgrade ke **Blaze plan** oleh pemilik proyek sebelum deploy Cloud Functions ke produksi.)*
+- [x] Setup project Cloud Functions (`functions/`) lengkap dengan linter & emulator suite untuk pengujian lokal. *(Status: **DONE** — ESLint, TypeScript `rootDir: src`, `firebase.json` emulators, serta `npm run lint` & `npm run build` lulus exit 0.)*
 
 ### 1.2. Inisialisasi Koleksi & Seed Data Awal *(Rinanta & Eva)*
-- [x] Buat dokumen konfigurasi awal `system_settings/global_config` *(Eva)*: *(Sudah masuk ke Firestore live `karitascare` dan Emulator lokal; `hospital_qris_image_url` masih `""` menunggu upload gambar QRIS ke `/system_assets/`.)*
+- [x] Buat dokumen konfigurasi awal `system_settings/global_config` *(Eva)*: *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** [Aset QRIS] — Sudah masuk ke Firestore live `karitascare` dan Emulator lokal; `hospital_qris_image_url` masih `""` menunggu upload gambar QRIS ke `/system_assets/`.)*
   - `hospital_name`: `"RS Karitas Weetabula"`
   - `hospital_address`: `"Jl. Bulgur No. 1 Kec. Tambolaka, Sumba Barat Daya, NTT"`
   - `hospital_coordinates` (`GeoPoint` RS Karitas Weetabula)
   - `max_service_radius_km`, `pharmacy_rate_per_km`, `emergency_phone` (`"0821-9982-6890"`), `info_phone` (`"0821-3271-4351"`), `hospital_qris_image_url`.
 - [x] Seed koleksi `service_categories` untuk 4 pilar utama (`keperawatan`, `fisioterapi`, `farmasi`, `lab`) *(Rinanta)*. *(Ditambahkan ke `functions/src/seed.ts` -> `seedServiceCategories()`.)*
 - [x] Seed koleksi `service_packages` sesuai daftar layanan resmi RS Karitas Weetabula (beserta `simrs_service_code`, `base_price`, dan `requires_prescription`) *(Rinanta)*. *(16 paket resmi ditambahkan ke `functions/src/seed.ts` -> `seedServicePackages()`; siap dijalankan via `npm run seed`.)*
-- [ ] Seed akun uji coba untuk seluruh 7 role (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) beserta contoh `staff_shifts` *(Eva)*. *(Catatan: `functions/src/seed.ts` sudah selesai & **berhasil di-seed ke Emulator lokal**; belum dijalankan ke Firebase live karena membutuhkan service account `GOOGLE_APPLICATION_CREDENTIALS`.)*
+- [ ] Seed akun uji coba untuk seluruh 7 role (`patient`, `admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`) beserta contoh `staff_shifts` *(Eva)*. *(Status: **DONE** [Lokal/Emulator] / **BLOCKED** [Live] — `functions/src/seed.ts` selesai & berhasil di-seed ke Emulator lokal; seed Live melalui `functions/seed-live.ps1` membutuhkan kredensial `GOOGLE_APPLICATION_CREDENTIALS`.)*
 
 ---
 
@@ -105,23 +105,23 @@
 > **PIC:** **Eva** *(Mendukung FE Zalfa)*
 
 ### 4.1. Manajemen Akun, Shift & Ketersediaan Petugas
-- [x] Service Auth & Role Verification untuk 6 role internal (`admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`), termasuk validasi `is_active == true`. *(Firebase Auth, baca `users/{uid}`, validasi role/status aktif, sinkronisasi `fcm_token`, dan login internal tersedia di `lib/core/auth/auth_session.dart`; policy/session diuji lewat `flutter test`. Deployment/live Auth belum dilakukan.)*
+- [x] Service Auth & Role Verification untuk 6 role internal (`admin`, `nurse`, `physiotherapist`, `lab_analyst`, `pharmacist`, `courier`), termasuk validasi `is_active == true`. *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** — Firebase Auth, baca `users/{uid}`, validasi role/status aktif, sinkronisasi `fcm_token`, dan login internal tersedia di `lib/core/auth/auth_session.dart`; teruji lewat `flutter analyze` & `flutter test` [83/83 passed]. Deployment & uji Live Auth belum dilakukan.)*
 - [x] Service toggle `availability_status` (`"available"`, `"busy"`, `"offline"`) pada `users/{uid}` untuk petugas lapangan & kurir. *(Sudah diimplementasikan di `FirestoreStaffTaskRepository` & `StaffTaskController`.)*
 - [x] Service/Query baca jadwal `staff_shifts` milik petugas yang sedang login (`staff_uid == currentUid`). *(Sudah diimplementasikan di `FirestoreStaffTaskRepository.watchMyShifts()`.)*
 
 ### 4.2. Cloud Functions: Auto-Matching Petugas & Kurir
-- [x] **Cloud Function `autoAssignStaff`** (dipicu saat status booking berubah menjadi `"searching_staff"` untuk Keperawatan, Fisioterapi, dan Home Lab): *(Kode selesai di `functions/src/autoAssign.ts` & termuat di Emulator; menunggu deploy Blaze & uji integrasi.)*
+- [x] **Cloud Function `autoAssignStaff`** (dipicu saat status booking berubah menjadi `"searching_staff"` untuk Keperawatan, Fisioterapi, dan Home Lab): *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** — Kode selesai di `functions/src/autoAssign.ts` & lulus `npm run test:integration`; deploy ke Firebase Live menunggu Blaze Plan.)*
   - [x] Cek `required_staff_role` dari kategori layanan.
   - [x] Query `staff_shifts` berdasarkan `staff_role`, `day_of_week`, jam `scheduled_at` berada dalam `start_time`–`end_time`, dan `is_active == true`.
   - [x] Filter `users` dengan `availability_status == "available"`, `is_active == true`, dan urutkan berdasarkan `active_task_count_today ASC` (*least-loaded*).
   - [x] Update `bookings/{booking_id}` (`assigned_staff_uid`, `assigned_staff_name`, `status: "assigned"`) dan increment `active_task_count_today` secara atomik.
-- [x] **Cloud Function `autoAssignCourier`** (khusus Home Farmasi, dipicu saat Petugas Farmasi menandai paket siap dikirim): *(Kode `onCall` selesai di `functions/src/autoAssign.ts` & dipanggil dari `FirestorePharmacistRepository`; menunggu deploy Blaze & uji integrasi.)*
+- [x] **Cloud Function `autoAssignCourier`** (khusus Home Farmasi, dipicu saat Petugas Farmasi menandai paket siap dikirim): *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** — Kode `onCall` selesai di `functions/src/autoAssign.ts`, terhubung ke `FirestorePharmacistRepository`, dan lulus `npm run test:integration` serta `npm run test:auto-assign-courier`; deploy ke Firebase Live menunggu Blaze Plan.)*
   - [x] Cari `users` dengan `role == "courier"`, memiliki shift aktif, `availability_status == "available"`, `active_task_count_today ASC`.
   - [x] Update `courier_uid`, `courier_name`, dan status pengantaran pada `bookings/{booking_id}`.
-- [x] **Scheduled Cloud Function (Cron Harian)** untuk mereset `active_task_count_today` menjadi `0` setiap pergantian hari (00:00 WITA). *(Kode `resetDailyTaskCounts` selesai dengan `timeZone: "Asia/Makassar"`; menunggu deploy Blaze.)*
+- [x] **Scheduled Cloud Function (Cron Harian)** untuk mereset `active_task_count_today` menjadi `0` setiap pergantian hari (00:00 WITA). *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** — Kode `resetDailyTaskCounts` dengan `timeZone: "Asia/Makassar"` selesai & terload di Emulator; deploy menunggu Blaze Plan.)*
 
 ### 4.3. Cloud Functions: Trigger Notifikasi Push (FCM)
-- [x] Kirim notifikasi FCM ke **Petugas/Kurir** saat mendapat penugasan baru (`assigned`) atau ada pesanan farmasi baru untuk diverifikasi. *(Kode selesai di `functions/src/notifications.ts` -> `onBookingStatusChanged`.)*
+- [x] Kirim notifikasi FCM ke **Petugas/Kurir** saat mendapat penugasan baru (`assigned`) atau ada pesanan farmasi baru untuk diverifikasi. *(Status: **DONE** [Lokal/Mock] / **PENDING LIVE** — Kode selesai di `functions/src/notifications.ts` -> `onBookingStatusChanged` & lulus `npm run test:notifications`; verifikasi FCM pada HP fisik menunggu deploy Blaze.)*
 - [x] Kirim notifikasi FCM ke **Pasien** di setiap perubahan status (`assigned`, `on_the_way`, `in_progress`, `completed`, serta saat tagihan farmasi siap dibayar atau hasil lab terbit).
 - [x] Kirim notifikasi FCM ke **Admin** saat ada resep baru atau bukti bayar QRIS yang butuh verifikasi.
 
@@ -147,7 +147,7 @@
 - [x] Service trigger penyiapan selesai oleh farmasi untuk memanggil `autoAssignCourier`.
 - [x] Stream daftar tugas pengantaran untuk `courier` (`courier_uid == currentUid`), update status pengantaran, dan konfirmasi pembayaran COD oleh kurir.
 
-> **Catatan Progres Eva (Fase 5):** Seluruh `TODO(BE-Eva)` pada `StaffTaskController`, `PharmacistRepository`, `medical_record_form_sheet.dart`, dan `staff_task_detail_screen.dart` (Google Maps via `url_launcher`) sudah diimplementasikan dan lolos `flutter analyze` + 12/12 `flutter test`. Pengujian dengan data Firebase live menunggu `flutterfire configure` dan `AuthSessionNotifier` (Fase 4.1).
+> **Catatan Progres Eva (Fase 5):** Seluruh `TODO(BE-Eva)` pada `StaffTaskController`, `FirestoreStaffTaskRepository`, `FirestorePharmacistRepository`, `medical_record_form_sheet.dart`, dan `staff_task_detail_screen.dart` (Google Maps via `url_launcher`) sudah diimplementasikan dan lulus `flutter analyze`, `flutter test` (83/83 passed), `test:medical-records-e2e`, `test:medical-records-latest`, serta `test:payment-rules` (**DONE** Lokal/Emulator; **PENDING LIVE** untuk pengujian pada Firebase Live & APK perangkat nyata).
 
 > **Kontrak FE yang Sudah Tersedia untuk Fase 4 & 5 (FE Zalfa):**
 > - **Auth & Role (`lib/core/auth/`):** `UserRole.firestoreValue` menggunakan `"patient"`, `"admin"`, `"nurse"`, `"physiotherapist"`, `"lab_analyst"`, `"pharmacist"`, `"courier"`; session dihubungkan ke `AuthSessionNotifier`.
@@ -173,7 +173,7 @@
 
 ### 6.3. Generator Laporan & Export Data SIMRS
 - [x] Query agregasi data kunjungan selesai (`bookings` + `medical_records` + `service_packages`) berdasarkan rentang tanggal dan status `is_exported_to_simrs`.
-- [x] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`). *(Generator tersedia di `AdminController`; `vital_signs` dipertahankan dari dokumen `medical_records` tanpa mengarang struktur; diuji lewat `flutter test`. Deployment/live export belum dilakukan.)*
+- [x] Generator file **CSV** & **PDF** rekapitulasi tindakan medis dan hasil lab yang memuat atribut standar SIMRS (`booking_number`, `no_rm_rs`, `simrs_service_code`, `clinical_notes`, `vital_signs`, `grand_total`). *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** — Generator CSV & PDF tersedia di `AdminController`; `vital_signs` dipertahankan dari dokumen `medical_records` tanpa mengarang struktur; lulus `flutter test` 83/83 passed termasuk `admin_reports_export_test.dart`, `admin_reports_screen_export_test.dart`, dan `widget_test.dart`. Deployment/live export belum dilakukan.)*
 - [x] Service batch update `is_exported_to_simrs = true` pada `bookings` setelah laporan berhasil diekspor Admin.
 
 > **Kontrak FE yang Sudah Tersedia untuk Fase 6 (FE Zalfa):**
@@ -203,7 +203,7 @@
   4. `bookings` (Daftar Tugas Petugas): `assigned_staff_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
   5. `bookings` (Daftar Pengantaran Kurir): `courier_uid (ASC)`, `status (ASC)`, `scheduled_at (ASC)`.
 - [x] Pengujian unit/integrasi alur booking, kalkulasi ongkir & promo di sisi Pasien *(Rinanta)*. *(Unit test `test/patient_backend_test.dart` [9/9] & `test/fida_patient_flow_test.dart` [2/2] lulus; uji emulator/live menunggu environment Firebase Emulator/Blaze.)*
-- [x] Pengujian Cloud Functions `autoAssignStaff`, `autoAssignCourier`, FCM trigger, dan export SIMRS *(Eva)*. *(Implementasi selesai; `autoAssignStaff`, `autoAssignCourier`, `createInternalUser` [emulator], `test:notifications` [mock `processBookingChange`], rules, medical-records emulator test, serta CSV/PDF export Flutter sudah lulus lokal. Verifikasi pengiriman FCM sungguhan ke perangkat live BELUM TERVERIFIKASI — menunggu deploy Blaze & uji perangkat.)*
+- [x] Pengujian Cloud Functions `autoAssignStaff`, `autoAssignCourier`, FCM trigger, dan export SIMRS *(Eva)*. *(Status: **DONE** [Lokal/Emulator] / **PENDING LIVE** — Lulus seluruh pemeriksaan lokal & Emulator: `flutter analyze`, `flutter test` [83/83 passed], `npm run lint`, `npm run build`, `test:rules`, `test:storage-rules`, `test:booking-price-rules`, `test:payment-rules`, `test:integration`, `test:medical-records-e2e`, `test:medical-records-latest`, `test:notifications`, dan `test:auto-assign-courier`. Deploy Rules/Indexes/Functions ke Firebase Live, verifikasi FCM pada HP fisik, serta build/uji APK final BELUM dilakukan dan menunggu Blaze Plan / koordinasi tim.)*
 
 ### 7.4. Pengujian dan Hardening Pembayaran
 - **Tahap 1 - [EMULATOR TESTED]** Pasien ditolak mengubah `payments.status` menjadi `paid` melalui emulator.
@@ -244,4 +244,4 @@
 2. **Sambungkan `AuthSessionNotifier` (`lib/core/auth/auth_session.dart`)** ke `FirebaseAuth` + `users/{uid}` (`role`, `is_active`, `fcm_token`) untuk menyelesaikan Fase 4.1.
 3. **Upgrade `karitascare` ke Blaze Plan** sebelum deploy Cloud Functions (`npx -y firebase-tools@latest deploy --only functions`), lalu deploy Rules & Indexes (`npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage`).
 4. **Menjalankan Emulator Lokal di Windows**: pastikan `JAVA_HOME` mengarah ke `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot` dan masuk `PATH`, jalankan `npx -y firebase-tools@latest emulators:start` di Terminal 1, lalu jalankan `npm run seed` (dengan `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` dan `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`) di Terminal 2.
-5. **Sisa Kode Eva**: lengkapi generator **PDF** export SIMRS (Fase 6.3) dan lakukan uji integrasi Cloud Functions + Rules (Fase 7.3).
+5. **Sisa Pekerjaan Operasional / Live (Di luar kode lokal Eva):** aktivasi provider Auth Live & upload aset QRIS `/system_assets/`, upgrade `karitascare` ke Blaze Plan, deploy Cloud Functions/Rules/Indexes, jalankan `seed-live.ps1` dengan service account, verifikasi FCM pada HP fisik, serta build & uji APK final.
