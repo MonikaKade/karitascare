@@ -4,9 +4,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/auth/user_role.dart';
+import '../../../core/config/app_config.dart';
 
 /// Result of initiating a phone OTP verification request.
 class OtpDispatchResult {
@@ -42,6 +44,12 @@ class PatientAuthService {
     required String password,
   }) async {
     if (!_hasFirebase) {
+      if (kIsWeb) {
+        throw StateError(
+          AppConfig.firebaseInitializationError ??
+              'Firebase belum tersedia di browser. Muat ulang aplikasi atau periksa konfigurasi Web.',
+        );
+      }
       // Demo fallback when Firebase is not initialized (local UI & widget test mode).
       await Future<void>.delayed(const Duration(milliseconds: 250));
       final nameFromEmail = email.split('@').first;
@@ -64,9 +72,15 @@ class PatientAuthService {
           .doc(user.uid)
           .get();
       final data = doc.data();
+      if (!doc.exists || data == null) {
+        await FirebaseAuth.instance.signOut();
+        throw StateError(
+          'Akun terdaftar pada Firebase Authentication, tetapi profil pengguna tidak ditemukan di Firestore.',
+        );
+      }
       final role =
-          UserRole.fromString(data?['role'] as String?) ?? UserRole.patient;
-      final isActive = (data?['is_active'] as bool?) ?? true;
+          UserRole.fromString(data['role'] as String?) ?? UserRole.patient;
+      final isActive = (data['is_active'] as bool?) ?? true;
       if (!isActive) {
         await FirebaseAuth.instance.signOut();
         throw StateError('Akun Anda sedang dinonaktifkan oleh admin RS.');
@@ -93,6 +107,12 @@ class PatientAuthService {
     final trimmedRm = noRmRs?.trim();
 
     if (!_hasFirebase) {
+      if (kIsWeb) {
+        throw StateError(
+          AppConfig.firebaseInitializationError ??
+              'Firebase belum tersedia di browser. Muat ulang aplikasi atau periksa konfigurasi Web.',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 250));
       return UserSession(
         uid: 'demo-patient-${email.hashCode.abs()}',
@@ -116,22 +136,30 @@ class PatientAuthService {
       await user.updateDisplayName(fullName.trim());
 
       final fcmToken = await _fetchFcmTokenSafe();
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'uid': user.uid,
-        'role': UserRole.patient.firestoreValue,
-        'full_name': fullName.trim(),
-        'phone_number': normalizedPhone,
-        'email': email.trim(),
-        'no_rm_rs': (trimmedRm != null && trimmedRm.isNotEmpty)
-            ? trimmedRm
-            : null,
-        'birth_date': birthDate != null ? Timestamp.fromDate(birthDate) : null,
-        'gender': gender,
-        'active_task_count_today': 0,
-        'fcm_token': fcmToken ?? '',
-        'is_active': true,
-        'created_at': FieldValue.serverTimestamp(),
-      });
+      try {
+        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+          'uid': user.uid,
+          'role': UserRole.patient.firestoreValue,
+          'full_name': fullName.trim(),
+          'phone_number': normalizedPhone,
+          'email': email.trim(),
+          'no_rm_rs': (trimmedRm != null && trimmedRm.isNotEmpty)
+              ? trimmedRm
+              : null,
+          'birth_date': birthDate != null ? Timestamp.fromDate(birthDate) : null,
+          'gender': gender,
+          'active_task_count_today': 0,
+          'fcm_token': fcmToken ?? '',
+          'is_active': true,
+          'created_at': FieldValue.serverTimestamp(),
+        });
+      } catch (error) {
+        await user.delete();
+        await FirebaseAuth.instance.signOut();
+        throw StateError(
+          'Registrasi berhasil dibuat, tetapi profil gagal disimpan ke Firestore: $error',
+        );
+      }
 
       return UserSession(
         uid: user.uid,
@@ -150,6 +178,12 @@ class PatientAuthService {
 
   Future<void> sendPasswordResetEmail(String email) async {
     if (!_hasFirebase) {
+      if (kIsWeb) {
+        throw StateError(
+          AppConfig.firebaseInitializationError ??
+              'Firebase belum tersedia di browser.',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 200));
       return;
     }
@@ -166,6 +200,12 @@ class PatientAuthService {
   }) async {
     final normalized = normalizeIndonesianPhone(phoneNumber);
     if (!_hasFirebase) {
+      if (kIsWeb) {
+        throw StateError(
+          AppConfig.firebaseInitializationError ??
+              'Firebase belum tersedia di browser.',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 200));
       return OtpDispatchResult(
         phoneNumber: normalized,
@@ -229,6 +269,12 @@ class PatientAuthService {
     }
 
     if (!_hasFirebase || verificationId == 'demo-verification-id') {
+      if (kIsWeb) {
+        throw StateError(
+          AppConfig.firebaseInitializationError ??
+              'Firebase belum tersedia di browser.',
+        );
+      }
       await Future<void>.delayed(const Duration(milliseconds: 250));
       return UserSession(
         uid: 'demo-otp-${phoneNumber.hashCode.abs()}',
