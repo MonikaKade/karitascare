@@ -105,12 +105,18 @@ class StaffTaskController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void submitMedicalRecord(String bookingId, MedicalRecordEntry record) {
+  Future<void> submitMedicalRecord(
+    String bookingId,
+    MedicalRecordEntry record,
+  ) async {
     final index = _tasks.indexWhere((t) => t.bookingId == bookingId);
     if (index == -1) return;
 
-    _tasks[index] = _tasks[index].copyWith(medicalRecord: record);
-    _firestoreRepo?.submitMedicalRecord(bookingId, record);
+    await _firestoreRepo?.submitMedicalRecord(bookingId, record);
+    final currentIndex = _tasks.indexWhere((t) => t.bookingId == bookingId);
+    if (currentIndex == -1) return;
+
+    _tasks[currentIndex] = _tasks[currentIndex].copyWith(medicalRecord: record);
     notifyListeners();
   }
 

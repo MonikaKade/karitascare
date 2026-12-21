@@ -42,6 +42,7 @@ void main() {
                     rm: width == 320 ? '   ' : '0012345',
                     birth: DateTime(1984, 8, 7),
                     demo: false,
+                    emailVerified: false,
                     onEdit: () => actions.add('edit'),
                     onAddresses: () => actions.add('address'),
                     onRecords: () => actions.add('records'),
@@ -59,6 +60,7 @@ void main() {
         'NP',
         '081234567890',
         'Perempuan',
+        'Email belum diverifikasi',
         '7 Agustus 1984',
         width == 320 ? 'Belum terdaftar' : '0012345',
       ]) {

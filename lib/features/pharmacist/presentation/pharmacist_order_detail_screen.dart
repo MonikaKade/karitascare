@@ -46,7 +46,8 @@ class _PharmacistOrderDetailScreenState
         }
 
         final isEditable =
-            order.status == PharmacyOrderStatus.pendingVerification;
+            order.status == PharmacyOrderStatus.pendingVerification ||
+            order.status == PharmacyOrderStatus.patientRejectedChange;
         final itemsToDisplay = isEditable ? _draftItems : order.items;
         final subtotal = itemsToDisplay.fold<int>(
           0,
@@ -73,7 +74,8 @@ class _PharmacistOrderDetailScreenState
                         children: [
                           StatusBadge(
                             label: order.status.label,
-                            tone: order.status == PharmacyOrderStatus.cancelled
+                            tone: order.status == PharmacyOrderStatus.cancelled ||
+                                    order.status == PharmacyOrderStatus.patientRejectedChange
                                 ? BadgeTone.error
                                 : order.status == PharmacyOrderStatus.completed
                                 ? BadgeTone.success
@@ -100,6 +102,49 @@ class _PharmacistOrderDetailScreenState
                 ),
               ),
               const SizedBox(height: 12),
+
+              if (order.status == PharmacyOrderStatus.pendingPatientApproval)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Perubahan item atau harga sedang menunggu persetujuan pasien. Jangan lanjutkan penagihan sebelum pasien menyetujui.',
+                    ),
+                  ),
+                ),
+              if (order.status == PharmacyOrderStatus.patientRejectedChange)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'Pasien menolak usulan sebelumnya. Jika diperlukan, Farmasi dapat menyiapkan usulan baru; persetujuan pasien akan diminta kembali.',
+                    ),
+                  ),
+                ),
+              if (order.status == PharmacyOrderStatus.pendingPatientApproval)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Perubahan yang menunggu persetujuan pasien',
+                        ),
+                        Text(
+                          'Total sebelumnya: Rp ${_formatRupiah(order.previousGrandTotal ?? 0)}',
+                        ),
+                        Text(
+                          'Total usulan: Rp ${_formatRupiah(order.proposedGrandTotal ?? 0)}',
+                        ),
+                        for (final item in order.proposedItems)
+                          Text(
+                            '${item.itemName} • ${item.quantity} ${item.unit} × Rp ${_formatRupiah(item.unitPrice)}',
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
 
               // Viewer Resep / Daftar Permintaan OTC
               Card(
@@ -226,20 +271,25 @@ class _PharmacistOrderDetailScreenState
                 ElevatedButton(
                   onPressed: _draftItems.isEmpty
                       ? null
-                      : () {
-                          widget.controller.verifyAndSendBill(
+                      : () async {
+                          await widget.controller.verifyAndSendBill(
                             order.bookingId,
                             _draftItems,
                           );
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(
-                                'Resep diverifikasi & tagihan dikirim ke pasien.',
+                                'Pemeriksaan tersimpan. Perubahan item atau harga akan menunggu persetujuan pasien.',
                               ),
                             ),
                           );
                         },
-                  child: const Text('Konfirmasi Resep & Kirim Tagihan'),
+                  child: Text(
+                    order.status == PharmacyOrderStatus.patientRejectedChange
+                        ? 'Ajukan perubahan baru ke pasien'
+                        : 'Konfirmasi Resep & Kirim Tagihan',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
@@ -252,8 +302,9 @@ class _PharmacistOrderDetailScreenState
                 ),
               ] else if (order.status == PharmacyOrderStatus.readyToPack) ...[
                 ElevatedButton.icon(
-                  onPressed: () =>
-                      widget.controller.markReadyAndFindCourier(order.bookingId),
+                  onPressed: () => widget.controller.markReadyAndFindCourier(
+                    order.bookingId,
+                  ),
                   icon: const Icon(Icons.local_shipping_outlined),
                   label: const Text('Paket Siap — Cari Pengantar Obat RS'),
                 ),
@@ -404,8 +455,9 @@ class _AddPharmacyItemDialogState extends State<_AddPharmacyItemDialog> {
                       controller: _qtyCtrl,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(labelText: 'Jumlah'),
-                      validator: (v) =>
-                          (int.tryParse(v ?? '') ?? 0) <= 0 ? 'Harus > 0' : null,
+                      validator: (v) => (int.tryParse(v ?? '') ?? 0) <= 0
+                          ? 'Harus > 0'
+                          : null,
                     ),
                   ),
                   const SizedBox(width: 8),

@@ -146,7 +146,9 @@ class PatientAuthService {
           'no_rm_rs': (trimmedRm != null && trimmedRm.isNotEmpty)
               ? trimmedRm
               : null,
-          'birth_date': birthDate != null ? Timestamp.fromDate(birthDate) : null,
+          'birth_date': birthDate != null
+              ? Timestamp.fromDate(birthDate)
+              : null,
           'gender': gender,
           'active_task_count_today': 0,
           'fcm_token': fcmToken ?? '',
@@ -157,7 +159,17 @@ class PatientAuthService {
         await user.delete();
         await FirebaseAuth.instance.signOut();
         throw StateError(
-          'Registrasi berhasil dibuat, tetapi profil gagal disimpan ke Firestore: $error',
+          'Registrasi gagal menyimpan profil. Periksa koneksi lalu coba lagi.',
+        );
+      }
+
+      try {
+        await user.sendEmailVerification();
+      } on FirebaseAuthException catch (error) {
+        await FirebaseAuth.instance.signOut();
+        throw StateError(
+          'Akun sudah dibuat, tetapi email verifikasi gagal dikirim. '
+          '${_mapFirebaseAuthError(error)} Kamu dapat mengirim ulang dari halaman masuk.',
         );
       }
 
@@ -191,6 +203,43 @@ class PatientAuthService {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
     } on FirebaseAuthException catch (e) {
       throw StateError(_mapFirebaseAuthError(e));
+    }
+  }
+
+  Future<void> resendEmailVerification({
+    required String email,
+    required String password,
+  }) async {
+    if (!_hasFirebase) {
+      throw StateError(
+        AppConfig.firebaseInitializationError ??
+            'Email verifikasi hanya dapat dikirim saat Firebase tersedia.',
+      );
+    }
+
+    var signedInForResend = false;
+    try {
+      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      signedInForResend = true;
+      final user = credential.user;
+      if (user == null) {
+        throw StateError('Akun tidak ditemukan.');
+      }
+      await user.reload();
+      final refreshedUser = FirebaseAuth.instance.currentUser ?? user;
+      if (refreshedUser.emailVerified) {
+        throw StateError('Email akun ini sudah diverifikasi.');
+      }
+      await refreshedUser.sendEmailVerification();
+    } on FirebaseAuthException catch (error) {
+      throw StateError(_mapFirebaseAuthError(error));
+    } finally {
+      if (signedInForResend) {
+        await FirebaseAuth.instance.signOut();
+      }
     }
   }
 
@@ -428,8 +477,18 @@ class PatientAuthService {
         return 'Kode OTP tidak valid. Periksa kembali kode Anda.';
       case 'too-many-requests':
         return 'Terlalu banyak percobaan. Coba beberapa saat lagi.';
+      case 'operation-not-allowed':
+      case 'admin-restricted-operation':
+        return 'Metode autentikasi ini belum diaktifkan. Gunakan email dan kata sandi atau hubungi admin RS.';
+      case 'sms-region-not-allowed':
+      case 'region-not-allowed':
+        return 'Pengiriman SMS OTP untuk wilayah ini belum diaktifkan. Gunakan email dan kata sandi.';
+      case 'quota-exceeded':
+        return 'Batas pengiriman kode atau email verifikasi tercapai. Coba kembali nanti.';
+      case 'network-request-failed':
+        return 'Koneksi bermasalah. Periksa internet lalu coba lagi.';
       default:
-        return e.message ?? 'Terjadi kesalahan autentikasi.';
+        return 'Autentikasi gagal. Periksa data masuk dan koneksi, lalu coba lagi.';
     }
   }
 }

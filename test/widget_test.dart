@@ -58,10 +58,7 @@ void main() {
       flavor: AppFlavor.dev,
       useFirebaseEmulator: true,
     );
-    const live = AppConfig(
-      flavor: AppFlavor.prod,
-      useFirebaseEmulator: false,
-    );
+    const live = AppConfig(flavor: AppFlavor.prod, useFirebaseEmulator: false);
     expect(emulator.firebaseEnvironmentName, 'emulator');
     expect(live.firebaseEnvironmentName, 'live');
   });
@@ -206,10 +203,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Menuju Lokasi'), 200);
     await tester.tap(find.text('Menuju Lokasi'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Sampel Diambil & Diproses di Lab RS'),
-      findsOneWidget,
-    );
+    expect(find.text('Sampel Diambil & Diproses di Lab RS'), findsOneWidget);
   });
 
   testWidgets(
@@ -325,11 +319,10 @@ void main() {
         find.widgetWithText(TextFormField, 'Tarif Ongkir Farmasi per Km (Rp)'),
         '3500',
       );
-      await tester.scrollUntilVisible(
-        find.text('Simpan Pengaturan Sistem'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Simpan Pengaturan Sistem'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Simpan Pengaturan Sistem'));
       await tester.pumpAndSettle();
       expect(find.text('Pengaturan sistem berhasil disimpan.'), findsOneWidget);

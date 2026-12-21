@@ -25,6 +25,8 @@ class ServiceCheckout extends StatelessWidget {
     this.promos = const [],
     this.proof,
     this.retry = false,
+    this.retryLabel = 'Kirim ulang bukti QRIS',
+    this.qrisAvailable = true,
 
     required this.address,
     required this.hospital,
@@ -44,6 +46,8 @@ class ServiceCheckout extends StatelessWidget {
   final List<Widget> promos;
   final Widget? proof;
   final bool retry;
+  final String retryLabel;
+  final bool qrisAvailable;
   int? get amount => package.isPharmacy ? summary?.total : serviceTotal;
   String get totalLabel => package.isPharmacy && amount != null
       ? 'Estimasi total'
@@ -247,7 +251,7 @@ class ServiceCheckout extends StatelessWidget {
               busy
                   ? (demo ? 'Permintaan terkirim' : 'Memproses…')
                   : retry
-                  ? 'Kirim ulang bukti QRIS'
+                  ? retryLabel
                   : 'Buat Pesanan',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -501,6 +505,7 @@ class ServiceCheckout extends StatelessWidget {
                   CheckoutPaymentCards(
                     method: method,
                     onChanged: busy ? null : onMethod,
+                    qrisAvailable: qrisAvailable,
                   ),
                   if (proof != null) ...[_gap, proof!],
                 ]),
@@ -568,9 +573,11 @@ class CheckoutPaymentCards extends StatelessWidget {
     super.key,
     required this.method,
     required this.onChanged,
+    this.qrisAvailable = true,
   });
   final String method;
   final ValueChanged<String>? onChanged;
+  final bool qrisAvailable;
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -585,11 +592,20 @@ class CheckoutPaymentCards extends StatelessWidget {
         'qris',
         Icons.qr_code_2,
         'QRIS RS Karitas Weetabula',
-        'Bayar secara digital melalui aplikasi bank atau dompet digital.',
+        qrisAvailable
+            ? 'Bayar secara digital melalui aplikasi bank atau dompet digital.'
+            : 'QRIS belum tersedia',
+        enabled: qrisAvailable,
       ),
     ],
   );
-  Widget _card(String value, IconData icon, String title, String detail) {
+  Widget _card(
+    String value,
+    IconData icon,
+    String title,
+    String detail, {
+    bool enabled = true,
+  }) {
     final selected = method == value;
     final radius = BorderRadius.circular(16);
     return Semantics(
@@ -611,7 +627,9 @@ class CheckoutPaymentCards extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: radius,
-            onTap: onChanged == null ? null : () => onChanged!(value),
+            onTap: onChanged == null || !enabled
+                ? null
+                : () => onChanged!(value),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(

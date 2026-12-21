@@ -63,7 +63,7 @@ void main() {
     },
   );
 
-  testWidgets('Resep tetap menunggu konfirmasi walau ada referensi harga', (
+  testWidgets('Item katalog dengan resep tetap menampilkan estimasi harga', (
     tester,
   ) async {
     final selection = PharmacySelection.request([
@@ -78,8 +78,43 @@ void main() {
     await tester.pumpWidget(
       page(PharmacySummary(selection: selection, shipping: 8000, discount: 0)),
     );
+    expect(find.text(pendingPharmacyPrice), findsNothing);
+    expect(find.text('Rp 32.000'), findsOneWidget);
+  });
+
+  testWidgets('Catatan pasien tidak menyembunyikan estimasi item katalog', (
+    tester,
+  ) async {
+    final selection = PharmacySelection.request([
+      const PharmacyLine(
+        'Item katalog',
+        'strip',
+        2,
+        price: 12000,
+        subtotal: 24000,
+      ),
+    ], requiresReview: true);
+    await tester.pumpWidget(
+      page(
+        PharmacySummary(selection: selection, shipping: 8000, discount: 2000),
+      ),
+    );
+    expect(find.text('Rp 30.000'), findsOneWidget);
+    expect(find.text(pendingPharmacyPrice), findsNothing);
+  });
+
+  testWidgets('Item tanpa harga tidak menghasilkan estimasi total', (
+    tester,
+  ) async {
+    final selection = PharmacySelection.request([
+      const PharmacyLine('Item resep', 'strip', 2),
+    ], requiresReview: true);
+    await tester.pumpWidget(
+      page(PharmacySummary(selection: selection, shipping: 8000, discount: 0)),
+    );
     expect(find.text(pendingPharmacyPrice), findsOneWidget);
-    expect(find.text('Rp 32.000'), findsNothing);
+    expect(find.text('Rp 8.000'), findsOneWidget);
+    expect(find.text('Rp 0'), findsNothing);
   });
 
   testWidgets(

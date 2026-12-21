@@ -4,9 +4,36 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_text_styles.dart';
 
+/// Session-only inbox for notifications already validated against the patient
+/// booking. One entry per booking keeps repeated delivery from duplicating rows.
+class PatientNotificationInbox {
+  PatientNotificationInbox(this.patientUid);
+
+  final String patientUid;
+  final ValueNotifier<Map<String, String>> notices =
+      ValueNotifier<Map<String, String>>(<String, String>{});
+
+  bool add({
+    required String? recipientUid,
+    required String? bookingId,
+    required String message,
+  }) {
+    if (recipientUid != patientUid ||
+        bookingId == null ||
+        bookingId.isEmpty ||
+        bookingId.contains('/') ||
+        message.trim().isEmpty) {
+      return false;
+    }
+    notices.value = {...notices.value, bookingId: message};
+    return true;
+  }
+
+  void dispose() => notices.dispose();
+}
+
 class EmptyPatientNotifications extends StatelessWidget {
-  const EmptyPatientNotifications({super.key, required this.demo});
-  final bool demo;
+  const EmptyPatientNotifications({super.key});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -24,15 +51,14 @@ class EmptyPatientNotifications extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         Text(
-          demo ? 'Belum ada notifikasi' : 'Belum ada notifikasi baru',
+          'Belum ada notifikasi baru',
           textAlign: TextAlign.center,
           style: AppTextStyles.h2,
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          demo
-              ? 'Informasi pesanan dan layanan kesehatan Anda akan muncul di sini.'
-              : 'Informasi terbaru mengenai pesanan dan layanan kesehatan Anda akan muncul di sini.',
+          'Kami akan memberi tahu Anda saat ada pembaruan pesanan. '
+          'Notifikasi yang diterima sebelumnya tidak tersimpan sebagai riwayat.',
           textAlign: TextAlign.center,
           style: AppTextStyles.bodyLarge.copyWith(
             color: AppColors.textSecondary,

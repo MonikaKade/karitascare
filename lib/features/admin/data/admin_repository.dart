@@ -8,6 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../core/auth/user_role.dart';
+import '../../../core/storage/supabase_storage_service.dart';
 import '../../staff/domain/staff_models.dart';
 import '../domain/admin_models.dart';
 import 'firestore_admin_repository.dart';
@@ -157,7 +158,7 @@ class MockAdminRepository implements AdminRepository {
     pharmacyRatePerKm: 3000,
     emergencyPhone: '0821-9982-6890',
     infoPhone: '0821-3271-4351',
-    hospitalQrisImageUrl: 'system_assets/qris_rs_karitas.png',
+    hospitalQrisImageUrl: '',
   );
 
   @override
@@ -409,10 +410,76 @@ class AdminController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateSettings(AdminSystemSettings next) {
+  Future<void> updateSettings(AdminSystemSettings next) async {
+    final firestoreRepo = _firestoreRepo;
+    if (firestoreRepo != null) {
+      await firestoreRepo.updateSettings(next);
+    }
     _settings = next;
-    _firestoreRepo?.updateSettings(next);
     notifyListeners();
+  }
+
+  Future<String> uploadHospitalQris({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final repository = _firestoreRepo;
+    final user = FirebaseAuth.instance.currentUser;
+    if (repository == null || user == null) {
+      throw StateError(
+        'Penyimpanan QRIS hanya tersedia untuk admin yang masuk.',
+      );
+    }
+    final uid = user.uid;
+    final extension = fileName.split('.').last.toLowerCase();
+    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+      throw const FormatException(
+        'Ukuran gambar QRIS harus 10 MB atau kurang.',
+      );
+    }
+    if ((extension != 'jpg' && extension != 'jpeg' && extension != 'png') ||
+        (extension == 'png' && contentType != 'image/png') ||
+        ((extension == 'jpg' || extension == 'jpeg') &&
+            contentType != 'image/jpeg')) {
+      throw const FormatException('Gunakan gambar JPG atau PNG yang valid.');
+    }
+    final safeExtension = extension == 'jpeg' ? 'jpg' : extension;
+    final uniqueName =
+        'hospital_qris_${uid}_${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+    final path = 'system_assets/$uniqueName';
+    final storage = SupabaseStorageService(
+      tokenProvider: () async {
+        final currentUser = FirebaseAuth.instance.currentUser;
+        if (currentUser?.uid != uid) return null;
+        return currentUser?.getIdToken();
+      },
+    );
+    try {
+      if (FirebaseAuth.instance.currentUser?.uid != uid) {
+        throw StateError('Sesi admin berubah. Masuk kembali lalu coba lagi.');
+      }
+      final result = await storage.uploadFile(
+        path: path,
+        bytes: bytes,
+        fileName: uniqueName,
+        contentType: contentType,
+      );
+      if (!result.success ||
+          result.path != path ||
+          result.path.trim().isEmpty) {
+        throw const StorageApiException(
+          code: 'invalid_response',
+          message: 'Respons upload QRIS tidak valid.',
+        );
+      }
+      await repository.updateHospitalQrisPath(result.path, uid: uid);
+      _settings = _settings.copyWith(hospitalQrisImageUrl: result.path);
+      notifyListeners();
+      return result.path;
+    } finally {
+      storage.dispose();
+    }
   }
 
   void savePromo(AdminPromo promo) {

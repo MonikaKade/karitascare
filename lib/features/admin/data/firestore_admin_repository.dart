@@ -190,6 +190,18 @@ class FirestoreAdminRepository implements AdminRepository {
     }, SetOptions(merge: true));
   }
 
+  Future<void> updateHospitalQrisPath(
+    String path, {
+    required String uid,
+  }) async {
+    if (_auth.currentUser?.uid != uid) {
+      throw StateError('Sesi admin berubah. Masuk kembali lalu coba lagi.');
+    }
+    await _db.collection('system_settings').doc('global_config').set({
+      'hospital_qris_image_url': path,
+    }, SetOptions(merge: true));
+  }
+
   Future<void> upsertPromo(AdminPromo promo) async {
     await _db.collection('promos').doc(promo.promoId).set({
       'promo_id': promo.promoId,

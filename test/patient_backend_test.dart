@@ -3,19 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:karitascare/features/auth/data/patient_auth_service.dart';
 import 'package:karitascare/features/patient/data/patient_portal_repository.dart';
 import 'package:karitascare/features/patient/domain/patient_models.dart';
+import 'package:karitascare/features/patient/presentation/pharmacy_summary.dart';
 
 void main() {
   group('Patient location, radius & shipping fee calculations', () {
-    test('distanceKm returns ~0 for same coordinates and positive for Tambolaka offset', () {
-      const rsLat = -9.4281;
-      const rsLng = 119.2403;
-      expect(distanceKm(rsLat, rsLng, rsLat, rsLng), closeTo(0, 0.001));
+    test(
+      'distanceKm returns ~0 for same coordinates and positive for Tambolaka offset',
+      () {
+        const rsLat = -9.4281;
+        const rsLng = 119.2403;
+        expect(distanceKm(rsLat, rsLng, rsLat, rsLng), closeTo(0, 0.001));
 
-      final dist = distanceKm(rsLat, rsLng, -9.4461, 119.2403);
-      expect(dist, closeTo(2.0, 0.2));
-      expect(isWithinServiceRadius(dist, 15.0), isTrue);
-      expect(isWithinServiceRadius(15.1, 15.0), isFalse);
-    });
+        final dist = distanceKm(rsLat, rsLng, -9.4461, 119.2403);
+        expect(dist, closeTo(2.0, 0.2));
+        expect(isWithinServiceRadius(dist, 15.0), isTrue);
+        expect(isWithinServiceRadius(15.1, 15.0), isFalse);
+      },
+    );
 
     test('shippingCost uses ceil(distance) * pharmacyRatePerKm', () {
       expect(shippingCost(0.1, 3000), 3000);
@@ -29,7 +33,10 @@ void main() {
     test('generateBookingNumber formats KHC-YYYYMMDD-XXX', () {
       final dt = DateTime(2026, 3, 15, 9, 30);
       expect(generateBookingNumber(dt, sequenceSuffix: 7), 'KHC-20260315-007');
-      expect(generateBookingNumber(dt, sequenceSuffix: 123), 'KHC-20260315-123');
+      expect(
+        generateBookingNumber(dt, sequenceSuffix: 123),
+        'KHC-20260315-123',
+      );
     });
 
     test('resolvePharmacyPatientType maps package IDs accurately', () {
@@ -97,13 +104,82 @@ void main() {
     const authService = PatientAuthService();
 
     test('normalizes Indonesian phone formats to +62', () {
-      expect(authService.normalizeIndonesianPhone('081234567890'), '+6281234567890');
-      expect(authService.normalizeIndonesianPhone('6281234567890'), '+6281234567890');
-      expect(authService.normalizeIndonesianPhone('+62812-3456-7890'), '+6281234567890');
+      expect(
+        authService.normalizeIndonesianPhone('081234567890'),
+        '+6281234567890',
+      );
+      expect(
+        authService.normalizeIndonesianPhone('6281234567890'),
+        '+6281234567890',
+      );
+      expect(
+        authService.normalizeIndonesianPhone('+62812-3456-7890'),
+        '+6281234567890',
+      );
     });
   });
 
   group('Deterministic payment payload & status rules', () {
+    test(
+      'pharmacy estimate pricing and item payload preserve catalog values',
+      () {
+        const item = PharmacyLine(
+          'Item katalog',
+          'strip',
+          2,
+          price: 12000,
+          subtotal: 24000,
+          itemId: 'catalog-1',
+        );
+        expect(
+          PatientPortalRepository.pharmacyItemPayload(item, item.itemId),
+          containsPair('item_id', 'catalog-1'),
+        );
+        expect(
+          PatientPortalRepository.pharmacyItemPayload(item, item.itemId),
+          containsPair('subtotal', 24000),
+        );
+        expect(
+          PatientPortalRepository.pharmacyPricingPayload(
+            subtotal: 24000,
+            deliveryFee: 8000,
+            discount: 2000,
+            estimateAvailable: true,
+          ),
+          allOf(
+            containsPair('service_subtotal', 24000),
+            containsPair('delivery_fee', 8000),
+            containsPair('discount_amount', 2000),
+            containsPair('grand_total', 30000),
+            containsPair('estimated_total_available', true),
+          ),
+        );
+      },
+    );
+
+    test(
+      'pharmacy payment requires waiting_payment and no unresolved proposal',
+      () {
+        for (final status in [
+          'pending_verification',
+          'pending_patient_approval',
+          'patient_rejected_change',
+        ]) {
+          expect(
+            PatientPortalRepository.canPayBooking(
+              status: status,
+              approvalStatus: 'pending_patient_approval',
+            ),
+            isFalse,
+          );
+        }
+        expect(
+          PatientPortalRepository.canPayBooking(status: 'waiting_payment'),
+          isTrue,
+        );
+      },
+    );
+
     test('COD payment starts unpaid with null collector and paid_at', () {
       final payload = PatientPortalRepository.buildPaymentPayload(
         bookingId: 'booking-123',
@@ -123,28 +199,31 @@ void main() {
       expect(payload['paid_at'], isNull);
     });
 
-    test('QRIS without proof starts unpaid, with proof starts pending_verification', () {
-      final withoutProof = PatientPortalRepository.buildPaymentPayload(
-        bookingId: 'booking-456',
-        patientUid: 'patient-abc',
-        method: 'qris',
-        amount: 200000,
-        createdAt: 'server-ts',
-      );
-      expect(withoutProof['method'], 'qris');
-      expect(withoutProof['status'], 'unpaid');
+    test(
+      'QRIS without proof starts unpaid, with proof starts pending_verification',
+      () {
+        final withoutProof = PatientPortalRepository.buildPaymentPayload(
+          bookingId: 'booking-456',
+          patientUid: 'patient-abc',
+          method: 'qris',
+          amount: 200000,
+          createdAt: 'server-ts',
+        );
+        expect(withoutProof['method'], 'qris');
+        expect(withoutProof['status'], 'unpaid');
 
-      final withProof = PatientPortalRepository.buildPaymentPayload(
-        bookingId: 'booking-456',
-        patientUid: 'patient-abc',
-        method: 'QRIS',
-        amount: 200000,
-        qrisProofUrl: 'https://example.com/proof.jpg',
-        createdAt: 'server-ts',
-      );
-      expect(withProof['method'], 'qris');
-      expect(withProof['status'], 'pending_verification');
-      expect(withProof['qris_proof_url'], 'https://example.com/proof.jpg');
-    });
+        final withProof = PatientPortalRepository.buildPaymentPayload(
+          bookingId: 'booking-456',
+          patientUid: 'patient-abc',
+          method: 'QRIS',
+          amount: 200000,
+          qrisProofUrl: 'https://example.com/proof.jpg',
+          createdAt: 'server-ts',
+        );
+        expect(withProof['method'], 'qris');
+        expect(withProof['status'], 'pending_verification');
+        expect(withProof['qris_proof_url'], 'https://example.com/proof.jpg');
+      },
+    );
   });
 }

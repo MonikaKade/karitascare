@@ -12,7 +12,10 @@ import 'firestore_pharmacist_repository.dart';
 /// with a Firestore implementation without changing UI widgets.
 abstract class PharmacistRepository {
   List<PharmacyOrder> loadInitialOrders();
-  void saveVerifiedBill(String bookingId, List<PharmacyItem> items);
+  Future<PharmacyApprovalProposal?> saveVerifiedBill(
+    String bookingId,
+    List<PharmacyItem> items,
+  );
   void rejectOrder(String bookingId, String reason);
   void triggerCourierAutoMatch(String bookingId);
   void advanceCourierStatus(String bookingId);
@@ -130,7 +133,10 @@ class MockPharmacistRepository implements PharmacistRepository {
   ];
 
   @override
-  void saveVerifiedBill(String bookingId, List<PharmacyItem> items) {}
+  Future<PharmacyApprovalProposal?> saveVerifiedBill(
+    String bookingId,
+    List<PharmacyItem> items,
+  ) async => null;
 
   @override
   void rejectOrder(String bookingId, String reason) {}
@@ -152,8 +158,7 @@ class PharmacistController extends ChangeNotifier {
     _orders = List<PharmacyOrder>.from(_repository.loadInitialOrders());
     final repo = _repository;
     if (repo is FirestorePharmacistRepository) {
-      _authSub =
-          FirebaseAuth.instance.authStateChanges().listen((user) async {
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((user) async {
         await _ordersSub?.cancel();
         _ordersSub = null;
         if (user == null) return;
@@ -164,8 +169,7 @@ class PharmacistController extends ChangeNotifier {
         final data = userDoc.data();
         if (!userDoc.exists ||
             data?['is_active'] != true ||
-            (data?['role'] != 'pharmacist' &&
-                data?['role'] != 'courier')) {
+            (data?['role'] != 'pharmacist' && data?['role'] != 'courier')) {
           return;
         }
         _ordersSub = repo.watchOrders().listen((items) {
@@ -205,7 +209,8 @@ class PharmacistController extends ChangeNotifier {
       .where(
         (o) =>
             o.status == PharmacyOrderStatus.completed ||
-            o.status == PharmacyOrderStatus.cancelled,
+            o.status == PharmacyOrderStatus.cancelled ||
+            o.status == PharmacyOrderStatus.patientRejectedChange,
       )
       .toList();
 
@@ -217,9 +222,8 @@ class PharmacistController extends ChangeNotifier {
       )
       .toList();
 
-  List<PharmacyOrder> get completedCourierDeliveries => _orders
-      .where((o) => o.status == PharmacyOrderStatus.completed)
-      .toList();
+  List<PharmacyOrder> get completedCourierDeliveries =>
+      _orders.where((o) => o.status == PharmacyOrderStatus.completed).toList();
 
   PharmacyOrder? findById(String bookingId) {
     for (final order in _orders) {
@@ -228,14 +232,28 @@ class PharmacistController extends ChangeNotifier {
     return null;
   }
 
-  void verifyAndSendBill(String bookingId, List<PharmacyItem> items) {
+  Future<void> verifyAndSendBill(
+    String bookingId,
+    List<PharmacyItem> items,
+  ) async {
     final index = _orders.indexWhere((o) => o.bookingId == bookingId);
     if (index == -1) return;
 
-    _repository.saveVerifiedBill(bookingId, items);
+    final proposal = await _repository.saveVerifiedBill(
+      bookingId,
+      items,
+    );
     _orders[index] = _orders[index].copyWith(
       items: List<PharmacyItem>.from(items),
-      status: PharmacyOrderStatus.waitingPayment,
+      status: proposal != null
+          ? PharmacyOrderStatus.pendingPatientApproval
+          : PharmacyOrderStatus.waitingPayment,
+      proposedItems: proposal?.proposedItems ?? const [],
+      previousGrandTotal: proposal?.previousTotal,
+      proposedGrandTotal: proposal?.proposedTotal,
+      proposalId: proposal?.id,
+      proposalVersion: proposal?.version,
+      clearProposal: proposal == null,
     );
     notifyListeners();
   }
@@ -285,9 +303,7 @@ class PharmacistController extends ChangeNotifier {
     if (index == -1) return;
 
     _repository.confirmCourierCod(bookingId);
-    _orders[index] = _orders[index].copyWith(
-      paymentStatus: PaymentStatus.paid,
-    );
+    _orders[index] = _orders[index].copyWith(paymentStatus: PaymentStatus.paid);
     notifyListeners();
   }
 }

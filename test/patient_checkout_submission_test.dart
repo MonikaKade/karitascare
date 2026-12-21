@@ -83,6 +83,84 @@ void main() {
   });
 
   test(
+    'Retry resep memakai booking yang sama dan tidak membuat ulang',
+    () async {
+      final submission = CheckoutSubmission();
+      var creates = 0;
+      var prescriptionUploads = 0;
+      final attachedIds = <String>[];
+
+      Future<void> submit() => submission.submit(
+        qris: true,
+        requiresPrescription: true,
+        prescriptionName: 'resep.pdf',
+        prescriptionBytes: bytes,
+        proofName: 'bukti.png',
+        proofBytes: bytes,
+        create: () async {
+          creates++;
+          return 'booking-original';
+        },
+        attachPrescription: (id, file) async {
+          attachedIds.add(id);
+          prescriptionUploads++;
+          if (prescriptionUploads == 1) throw missing;
+        },
+        attach: (id, file) async => attachedIds.add(id),
+      );
+
+      await expectLater(submit(), throwsA(same(missing)));
+      expect(submission.awaitingPrescription, isTrue);
+      await submit();
+
+      expect(creates, 1);
+      expect(attachedIds, [
+        'booking-original',
+        'booking-original',
+        'booking-original',
+      ]);
+      expect(submission.awaitingSubmission, isFalse);
+    },
+  );
+
+  test(
+    'QRIS gagal setelah resep sukses dan retry tidak membuat booking baru',
+    () async {
+      final submission = CheckoutSubmission();
+      var creates = 0;
+      var attaches = 0;
+      final ids = <String>[];
+
+      Future<void> submit() => submission.submit(
+        qris: true,
+        requiresPrescription: true,
+        prescriptionName: 'resep.pdf',
+        prescriptionBytes: bytes,
+        proofName: 'bukti.png',
+        proofBytes: bytes,
+        create: () async {
+          creates++;
+          return 'booking-original';
+        },
+        attachPrescription: (id, file) async => ids.add(id),
+        attach: (id, file) async {
+          ids.add(id);
+          attaches++;
+          if (attaches == 1) throw missing;
+        },
+      );
+
+      await expectLater(submit(), throwsA(same(missing)));
+      expect(submission.awaitingProof, isTrue);
+      await submit();
+
+      expect(creates, 1);
+      expect(ids, ['booking-original', 'booking-original', 'booking-original']);
+      expect(submission.awaitingSubmission, isFalse);
+    },
+  );
+
+  test(
     'Kegagalan dokumen wajib tidak diperlakukan sebagai booking sukses',
     () async {
       final submission = CheckoutSubmission();

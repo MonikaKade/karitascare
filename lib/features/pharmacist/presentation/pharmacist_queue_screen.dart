@@ -28,7 +28,8 @@ class _PharmacistQueueScreenState extends State<PharmacistQueueScreen> {
         final filtered = widget.controller.allOrders.where((o) {
           if (_selectedFilter == null) {
             return o.status != PharmacyOrderStatus.completed &&
-                o.status != PharmacyOrderStatus.cancelled;
+                o.status != PharmacyOrderStatus.cancelled &&
+                o.status != PharmacyOrderStatus.patientRejectedChange;
           }
           return o.status == _selectedFilter;
         }).toList();
@@ -58,8 +59,19 @@ class _PharmacistQueueScreenState extends State<PharmacistQueueScreen> {
                       selected:
                           _selectedFilter == PharmacyOrderStatus.waitingPayment,
                       onTap: () => setState(
-                        () =>
-                            _selectedFilter = PharmacyOrderStatus.waitingPayment,
+                        () => _selectedFilter =
+                            PharmacyOrderStatus.waitingPayment,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterChip(
+                      label: 'Menunggu Persetujuan Pasien',
+                      selected:
+                          _selectedFilter ==
+                          PharmacyOrderStatus.pendingPatientApproval,
+                      onTap: () => setState(
+                        () => _selectedFilter =
+                            PharmacyOrderStatus.pendingPatientApproval,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -145,12 +157,14 @@ class _PharmacyOrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = switch (order.status) {
       PharmacyOrderStatus.pendingVerification => BadgeTone.pending,
+      PharmacyOrderStatus.pendingPatientApproval => BadgeTone.pending,
       PharmacyOrderStatus.waitingPayment => BadgeTone.warning,
       PharmacyOrderStatus.readyToPack => BadgeTone.primary,
       PharmacyOrderStatus.searchingCourier ||
       PharmacyOrderStatus.onDelivery => BadgeTone.warning,
       PharmacyOrderStatus.completed => BadgeTone.success,
       PharmacyOrderStatus.cancelled => BadgeTone.error,
+      PharmacyOrderStatus.patientRejectedChange => BadgeTone.error,
     };
 
     return Card(
