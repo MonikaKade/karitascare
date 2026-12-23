@@ -1,26 +1,24 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 import '../../../core/auth/user_role.dart';
+import '../../../core/storage/supabase_storage_service.dart';
 import '../domain/staff_models.dart';
 
-/// Firestore & Firebase Storage backend for field staff operations.
+/// Firestore & Supabase Storage backend for field staff operations.
 class FirestoreStaffTaskRepository {
   FirestoreStaffTaskRepository({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
-    FirebaseStorage? storage,
-  })  : _db = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance,
-        _storage = storage ?? FirebaseStorage.instance;
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
-  final FirebaseStorage _storage;
 
   String? get _currentUid => _auth.currentUser?.uid;
 
@@ -111,19 +109,29 @@ class FirestoreStaffTaskRepository {
     String bookingId,
     MedicalRecordEntry record,
   ) async {
-    final uid = _currentUid ?? '';
+    final sessionUser = _auth.currentUser;
+    final uid = sessionUser?.uid ?? '';
+    if (uid.isEmpty) {
+      throw StateError('Sesi petugas tidak tersedia. Masuk kembali.');
+    }
+
+    void ensureSessionUnchanged() {
+      if (_auth.currentUser?.uid != uid) {
+        throw StateError('Sesi berubah saat lampiran diunggah. Masuk kembali.');
+      }
+    }
+
     final bookingDoc = await _db.collection('bookings').doc(bookingId).get();
     final bookingData = bookingDoc.data() ?? const <String, dynamic>{};
     final patientUid = (bookingData['patient_uid'] as String?) ?? '';
     final patientSnapshot =
         (bookingData['patient_snapshot'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
+        const <String, dynamic>{};
     final noRmRs = patientSnapshot['no_rm_rs'] as String?;
 
-    final userDoc =
-        uid.isEmpty ? null : await _db.collection('users').doc(uid).get();
+    final userDoc = await _db.collection('users').doc(uid).get();
     final staffName =
-        (userDoc?.data()?['full_name'] as String?) ??
+        (userDoc.data()?['full_name'] as String?) ??
         _auth.currentUser?.displayName ??
         'Petugas Medis';
 
@@ -136,33 +144,75 @@ class FirestoreStaffTaskRepository {
     for (final pathOrName in record.attachmentNames) {
       final file = File(pathOrName);
       if (await file.exists()) {
+        ensureSessionUnchanged();
         final fileName = pathOrName.split(Platform.pathSeparator).last;
-        final ref = _storage.ref('$folder/$patientUid/$bookingId/$fileName');
+        final requestedPath = '$folder/$patientUid/$bookingId/$fileName';
         final extension = fileName.toLowerCase().split('.').last;
-        final contentType = folder == 'lab_results'
-            ? (extension == 'pdf'
-                ? 'application/pdf'
-                : 'image/$extension')
-            : 'image/$extension';
-        final metadata = SettableMetadata(
-          contentType: contentType,
-          customMetadata: const {'upload_status': 'uploaded'},
+        final contentType = switch (extension) {
+          'jpg' || 'jpeg' => 'image/jpeg',
+          'png' => 'image/png',
+          'pdf' => 'application/pdf',
+          _ => 'application/octet-stream',
+        };
+        late final Uint8List bytes;
+        try {
+          bytes = await file.readAsBytes();
+        } on FileSystemException {
+          throw StateError('Lampiran lokal tidak dapat dibaca.');
+        }
+        final storage = SupabaseStorageService(
+          tokenProvider: () async {
+            final currentUser = _auth.currentUser;
+            if (currentUser?.uid != uid) return null;
+            final token = await currentUser!.getIdToken();
+            if (_auth.currentUser?.uid != uid) return null;
+            return token;
+          },
         );
-        await ref.putFile(file, metadata);
+        late final StorageUploadResult result;
+        try {
+          result = await storage.uploadFile(
+            path: requestedPath,
+            bytes: bytes,
+            fileName: fileName,
+            contentType: contentType,
+          );
+        } on StorageApiException catch (error) {
+          final message = switch (error.statusCode) {
+            401 => 'Sesi petugas tidak tersedia atau sudah kedaluwarsa.',
+            403 => 'Akses unggah lampiran untuk booking ini ditolak.',
+            413 => 'Ukuran lampiran melebihi batas 10 MB.',
+            415 => 'Format atau isi lampiran tidak didukung.',
+            _ => 'Lampiran gagal diunggah. Periksa koneksi lalu coba lagi.',
+          };
+          throw StateError(message);
+        } finally {
+          storage.dispose();
+        }
+
+        ensureSessionUnchanged();
+        if (!result.success ||
+            result.path.trim().isEmpty ||
+            result.path != requestedPath) {
+          throw StateError('Path hasil unggah lampiran tidak valid.');
+        }
         final stat = await file.stat();
         // Store the Storage path. Download URLs contain bearer-like tokens and
         // cannot be safely validated by Firestore Rules.
-        attachmentUrls.add(ref.fullPath);
+        attachmentUrls.add(result.path);
         attachmentMetadata.add({
-          'storage_path': ref.fullPath,
+          'storage_path': result.path,
           'content_type': contentType,
           'size': stat.size,
         });
       } else {
-        throw StateError('Lampiran harus berupa file lokal yang dapat diunggah.');
+        throw StateError(
+          'Lampiran harus berupa file lokal yang dapat diunggah.',
+        );
       }
     }
 
+    ensureSessionUnchanged();
     final recordRef = _db.collection('medical_records').doc();
     await recordRef.set({
       'booking_id': bookingId,
@@ -191,15 +241,15 @@ class FirestoreStaffTaskRepository {
     final data = doc.data() ?? const <String, dynamic>{};
     final patientSnapshot =
         (data['patient_snapshot'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
+        const <String, dynamic>{};
     final addressSnapshot =
         (data['address_snapshot'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
+        const <String, dynamic>{};
     final pricing =
         (data['pricing'] as Map<String, dynamic>?) ?? const <String, dynamic>{};
     final paymentSummary =
         (data['payment_summary'] as Map<String, dynamic>?) ??
-            const <String, dynamic>{};
+        const <String, dynamic>{};
     final coords = addressSnapshot['coordinates'] as GeoPoint?;
     final scheduledRaw = data['scheduled_at'];
     final scheduledAt = scheduledRaw is Timestamp
@@ -217,8 +267,8 @@ class FirestoreStaffTaskRepository {
       district: (addressSnapshot['district'] as String?) ?? 'Tambolaka',
       latitude: coords?.latitude ?? -9.4281,
       longitude: coords?.longitude ?? 119.2403,
-      distanceFromRsKm:
-          ((addressSnapshot['distance_from_rs_km'] as num?) ?? 0).toDouble(),
+      distanceFromRsKm: ((addressSnapshot['distance_from_rs_km'] as num?) ?? 0)
+          .toDouble(),
       packageName: (data['package_name'] as String?) ?? '',
       scheduledAt: scheduledAt,
       patientNotes: data['patient_notes'] as String?,

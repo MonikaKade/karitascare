@@ -21,7 +21,15 @@ function messageFor(change: BookingChange, uid: string): NotificationMessage | n
   else if (status === "pending_verification" && change.adminUids?.includes(uid)) { title = "Pesanan Baru Perlu Verifikasi"; body = `Pesanan ${change.bookingNumber} menunggu verifikasi resep/dokumen.`; }
   else return null;
   const token = change.tokens[uid];
-  return token ? { token, title, body, data: { booking_id: change.bookingId } } : null;
+  return token ? {
+    token,
+    title,
+    body,
+    data: {
+      booking_id: change.bookingId,
+      ...(change.patientUid ? { patient_uid: change.patientUid } : {}),
+    },
+  } : null;
 }
 
 export async function processBookingChange(change: BookingChange, deps: NotificationDependencies): Promise<NotificationResult> {

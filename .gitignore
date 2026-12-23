@@ -44,3 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 node_modules
+
+# Local backup and Supabase environment files
+*.bak
+supabase/.env
+supabase/.env.*

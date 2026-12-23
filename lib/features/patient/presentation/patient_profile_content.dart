@@ -52,6 +52,7 @@ class PatientProfileContent extends StatelessWidget {
     required this.gender,
     required this.birth,
     required this.demo,
+    this.emailVerified,
     required this.onEdit,
     required this.onAddresses,
     required this.onRecords,
@@ -61,6 +62,7 @@ class PatientProfileContent extends StatelessWidget {
   final String name, phone, rm, gender;
   final DateTime? birth;
   final bool demo;
+  final bool? emailVerified;
   final VoidCallback onEdit, onAddresses, onRecords, onNotifications;
 
   String get _initials {
@@ -259,6 +261,18 @@ class PatientProfileContent extends StatelessWidget {
                       phone.trim().isEmpty ? 'Belum diisi' : phone,
                     ),
                     divider,
+                    if (!demo && emailVerified != null) ...[
+                      _info(
+                        emailVerified!
+                            ? Icons.verified_user_outlined
+                            : Icons.mark_email_unread_outlined,
+                        'Verifikasi akun',
+                        emailVerified!
+                            ? 'Email terverifikasi'
+                            : 'Email belum diverifikasi',
+                      ),
+                      divider,
+                    ],
                     _info(
                       Icons.calendar_today_outlined,
                       'Tanggal lahir',

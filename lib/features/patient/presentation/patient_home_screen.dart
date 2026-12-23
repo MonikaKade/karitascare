@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -14,7 +15,7 @@ import 'patient_navigation.dart';
 class PatientHomeScreen extends StatefulWidget {
   const PatientHomeScreen({super.key, required this.session,
     required this.onSignOut, required this.repository, this.isDemo = false,
-    this.openUri, this.onAddresses, this.onCatalog, this.onOrders, this.onNotifications, this.onProfile});
+    this.openUri, this.onAddresses, this.onCatalog, this.onOrders, this.onNotifications, this.onProfile, this.notificationNotices});
 
   final UserSession session;
   final VoidCallback onSignOut;
@@ -23,6 +24,7 @@ class PatientHomeScreen extends StatefulWidget {
   final Future<bool> Function(Uri)? openUri;
   final VoidCallback? onAddresses, onOrders, onNotifications, onProfile;
   final ValueChanged<String>? onCatalog;
+  final ValueListenable<Map<String, String>>? notificationNotices;
 
   @override
   State<PatientHomeScreen> createState() => _PatientHomeScreenState();
@@ -179,8 +181,20 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Beranda Pasien'), actions: [
-      IconButton(tooltip: 'Notifikasi', icon: const Icon(Icons.notifications_outlined),
-        onPressed: widget.onNotifications ?? () => _notice('Pusat notifikasi belum tersedia.')),
+      IconButton(
+        tooltip: 'Notifikasi',
+        icon: widget.notificationNotices == null
+            ? const Icon(Icons.notifications_outlined)
+            : ValueListenableBuilder<Map<String, String>>(
+                valueListenable: widget.notificationNotices!,
+                builder: (context, notices, _) => Badge.count(
+                  count: notices.length,
+                  isLabelVisible: notices.isNotEmpty,
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+              ),
+        onPressed: widget.onNotifications ?? () => _notice('Pusat notifikasi belum tersedia.'),
+      ),
       if (widget.onProfile != null) IconButton(tooltip: 'Profil', icon: const Icon(Icons.person_outline), onPressed: widget.onProfile),
       IconButton(tooltip: 'Keluar', icon: const Icon(Icons.logout), onPressed: widget.onSignOut),
     ]),

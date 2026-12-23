@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/auth/user_role.dart';
@@ -15,35 +17,65 @@ class StaffTaskController extends ChangeNotifier {
       _tasks = firestoreRepository == null ? _initialTasks : <StaffVisitTask>[] {
     final repo = _firestoreRepo;
     if (repo != null) {
-      _subscriptions.addAll([
-        repo.watchAvailability().listen((next) {
-          _availability = next;
-          notifyListeners();
-        }),
-        repo.watchMyShifts().listen((items) {
-          _shifts
-            ..clear()
-            ..addAll(items);
-          notifyListeners();
-        }),
-        repo.watchAssignedTasks().listen((items) {
-          _tasks
-            ..clear()
-            ..addAll(items);
-          notifyListeners();
-        }),
-      ]);
+      _authSubscription = FirebaseAuth.instance.authStateChanges().listen((
+        user,
+      ) async {
+        for (final sub in _subscriptions) {
+          await sub.cancel();
+        }
+        _subscriptions.clear();
+        _shifts.clear();
+        _tasks.clear();
+        _availability = StaffAvailability.available;
+        notifyListeners();
+        if (user == null) return;
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        final data = userDoc.data();
+        final role = UserRole.fromString(data?['role'] as String?);
+        if (userDoc.exists &&
+            data?['is_active'] == true &&
+            role != null &&
+            role.isFieldStaff) {
+          _subscribeToStaffStreams(repo);
+        }
+      });
     }
   }
 
   final FirestoreStaffTaskRepository? _firestoreRepo;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
+  StreamSubscription<dynamic>? _authSubscription;
   StaffAvailability _availability;
   final List<StaffShift> _shifts;
   final List<StaffVisitTask> _tasks;
 
+  void _subscribeToStaffStreams(FirestoreStaffTaskRepository repo) {
+    _subscriptions.addAll([
+      repo.watchAvailability().listen((next) {
+        _availability = next;
+        notifyListeners();
+      }),
+      repo.watchMyShifts().listen((items) {
+        _shifts
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
+      repo.watchAssignedTasks().listen((items) {
+        _tasks
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
+    ]);
+  }
+
   @override
   void dispose() {
+    _authSubscription?.cancel();
     for (final sub in _subscriptions) {
       sub.cancel();
     }
@@ -105,12 +137,18 @@ class StaffTaskController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void submitMedicalRecord(String bookingId, MedicalRecordEntry record) {
+  Future<void> submitMedicalRecord(
+    String bookingId,
+    MedicalRecordEntry record,
+  ) async {
     final index = _tasks.indexWhere((t) => t.bookingId == bookingId);
     if (index == -1) return;
 
-    _tasks[index] = _tasks[index].copyWith(medicalRecord: record);
-    _firestoreRepo?.submitMedicalRecord(bookingId, record);
+    await _firestoreRepo?.submitMedicalRecord(bookingId, record);
+    final currentIndex = _tasks.indexWhere((t) => t.bookingId == bookingId);
+    if (currentIndex == -1) return;
+
+    _tasks[currentIndex] = _tasks[currentIndex].copyWith(medicalRecord: record);
     notifyListeners();
   }
 

@@ -38,6 +38,8 @@ class AppConfig {
     this.infoPhone = '0821-3271-4351',
     this.defaultMaxServiceRadiusKm = 15.0,
     this.defaultPharmacyRatePerKm = 3000,
+    this.supabaseUrl = '',
+    this.supabasePublishableKey = '',
   });
 
   factory AppConfig.fromEnvironment() {
@@ -46,9 +48,19 @@ class AppConfig {
       'USE_FIREBASE_EMULATOR',
       defaultValue: false,
     );
+    const supabaseUrl = String.fromEnvironment(
+      'SUPABASE_URL',
+      defaultValue: '',
+    );
+    const supabasePublishableKey = String.fromEnvironment(
+      'SUPABASE_PUBLISHABLE_KEY',
+      defaultValue: '',
+    );
     return AppConfig(
       flavor: AppFlavor.fromString(flavorName),
       useFirebaseEmulator: useEmulator,
+      supabaseUrl: supabaseUrl,
+      supabasePublishableKey: supabasePublishableKey,
     );
   }
 
@@ -77,6 +89,8 @@ class AppConfig {
   final String infoPhone;
   final double defaultMaxServiceRadiusKm;
   final int defaultPharmacyRatePerKm;
+  final String supabaseUrl;
+  final String supabasePublishableKey;
 
   bool get isDev => flavor == AppFlavor.dev;
   bool get isProd => flavor == AppFlavor.prod;

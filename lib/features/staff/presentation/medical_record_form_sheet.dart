@@ -17,7 +17,7 @@ class MedicalRecordFormSheet extends StatefulWidget {
 
   final UserRole role;
   final MedicalRecordEntry? existingRecord;
-  final ValueChanged<MedicalRecordEntry> onSave;
+  final Future<void> Function(MedicalRecordEntry) onSave;
 
   @override
   State<MedicalRecordFormSheet> createState() => _MedicalRecordFormSheetState();
@@ -32,6 +32,7 @@ class _MedicalRecordFormSheetState extends State<MedicalRecordFormSheet> {
   late final TextEditingController _spo2Controller;
   late final TextEditingController _notesController;
   late final List<String> _attachments;
+  bool _saving = false;
 
   bool get _isLabAnalyst => widget.role == UserRole.labAnalyst;
 
@@ -99,7 +100,8 @@ class _MedicalRecordFormSheetState extends State<MedicalRecordFormSheet> {
     setState(() => _attachments.add(filename));
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_isLabAnalyst && _attachments.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -126,8 +128,22 @@ class _MedicalRecordFormSheetState extends State<MedicalRecordFormSheet> {
       attachmentNames: _attachments,
     );
 
-    widget.onSave(entry);
-    Navigator.of(context).pop();
+    setState(() => _saving = true);
+    try {
+      await widget.onSave(entry);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        final message = error is StateError
+            ? error.message
+            : 'Rekam medis gagal disimpan. Periksa koneksi lalu coba lagi.';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -266,8 +282,10 @@ class _MedicalRecordFormSheetState extends State<MedicalRecordFormSheet> {
               const SizedBox(height: 20),
 
               ElevatedButton(
-                onPressed: _submit,
-                child: const Text('Simpan Rekam Tindakan'),
+                onPressed: _saving ? null : _submit,
+                child: Text(
+                  _saving ? 'Mengunggah lampiran...' : 'Simpan Rekam Tindakan',
+                ),
               ),
             ],
           ),

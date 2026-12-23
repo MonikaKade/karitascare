@@ -102,14 +102,50 @@ Timer? _splashTimer;
           return;
         }
 
-        setSession(null);
+        try {
+          // authStateChanges restores local credentials, but Firebase account
+          // disable/delete events do not necessarily emit a new auth event.
+          await firebaseUser.reload();
+        } on FirebaseAuthException catch (error) {
+          if (generation != _authGeneration) return;
+          if (error.code == 'user-disabled' ||
+              error.code == 'user-not-found') {
+            await _rejectFirebaseUser(generation);
+          } else {
+            // A network/auth service failure must not open a protected shell.
+            setSession(null);
+          }
+          return;
+        } catch (_) {
+          if (generation == _authGeneration) setSession(null);
+          return;
+        }
+        if (generation != _authGeneration ||
+            FirebaseAuth.instance.currentUser?.uid != firebaseUser.uid) {
+          return;
+        }
+
+        // Keep the startup gate unresolved until the restored Firebase user is
+        // validated against Firestore. This prevents a persisted, unvalidated
+        // user from being routed to Login before their role is loaded.
+        if (_isInitialized) {
+          setSession(null);
+        } else {
+          _currentUser = null;
+        }
         _userDocumentSubscription = FirebaseFirestore.instance
             .collection('users')
             .doc(firebaseUser.uid)
-            .snapshots()
+            .snapshots(includeMetadataChanges: true)
             .listen(
               (snapshot) async {
                 if (generation != _authGeneration) return;
+                // A cached profile can be stale after an administrator disables
+                // an account. Only a server-confirmed profile may open a shell.
+                if (snapshot.metadata.isFromCache) {
+                  if (_isInitialized) setSession(null);
+                  return;
+                }
                 final data = snapshot.data();
                 if (!snapshot.exists || data == null) {
                   await _rejectFirebaseUser(generation);

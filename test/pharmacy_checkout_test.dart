@@ -109,9 +109,30 @@ void main() {
         expect(check(key == 'cod' ? 'qris' : 'cod'), findsNothing);
       }
       await reveal(find.text('Rincian Pembayaran'));
-      await tester.tap(find.text('Rincian Pembayaran'));
-      await tester.pumpAndSettle();
-      expect(find.text('Ongkir'), findsNothing);
+      final paymentDetails = find.ancestor(
+        of: find.text('Rincian Pembayaran'),
+        matching: find.byType(ExpansionTile),
+      );
+      expect(
+        find.descendant(of: paymentDetails, matching: find.text('Ongkir')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: paymentDetails,
+          matching: find.text(pharmacy ? 'Estimasi total' : 'Total pembayaran'),
+        ),
+        findsOneWidget,
+      );
+      final amountInDetails = find.descendant(
+        of: paymentDetails,
+        matching: find.text(rupiah(total)),
+      );
+      if (pharmacy) {
+        expect(amountInDetails, findsAtLeastNWidgets(1));
+      } else {
+        expect(amountInDetails, findsNWidgets(2));
+      }
       expect(tester.getCenter(action), initial);
       await tester.tap(action);
       expect(submitted, 1);

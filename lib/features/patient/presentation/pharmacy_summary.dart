@@ -7,6 +7,11 @@ import '../domain/patient_models.dart';
 
 const pendingPharmacyPrice = 'Menunggu konfirmasi harga';
 
+int? _safePriceNumber(Object? value) =>
+    value is num && value.isFinite && value >= 0 && value == value.toInt()
+    ? value.toInt()
+    : null;
+
 class PharmacyLine {
   const PharmacyLine(
     this.name,
@@ -14,11 +19,13 @@ class PharmacyLine {
     this.quantity, {
     this.price,
     this.subtotal,
+    this.itemId = '',
   });
 
   final String name, unit;
   final int quantity;
   final int? price, subtotal;
+  final String itemId;
 
   factory PharmacyLine.fromSelection(HospitalPharmacyItem item, int quantity) {
     final price = item.price > 0 ? item.price : null;
@@ -28,6 +35,7 @@ class PharmacyLine {
       quantity,
       price: price,
       subtotal: price == null ? null : price * quantity,
+      itemId: item.id,
     );
   }
 
@@ -62,6 +70,7 @@ class PharmacyLine {
       quantity.toInt(),
       price: price,
       subtotal: subtotal ?? (price == null ? null : price * quantity.toInt()),
+      itemId: row['item_id'] is String ? row['item_id'] as String : '',
     );
   }
 }
@@ -89,13 +98,20 @@ class PharmacySelection {
 
   int? get subtotal {
     if (lines.isEmpty ||
-        lines.any((line) => line.subtotal == null || line.subtotal! <= 0)) {
+        lines.any(
+          (line) =>
+              line.price == null ||
+              line.price! <= 0 ||
+              line.subtotal == null ||
+              line.subtotal! <= 0 ||
+              line.subtotal != line.price! * line.quantity,
+        )) {
       return null;
     }
     return lines.fold<int>(0, (sum, line) => sum + line.subtotal!);
   }
 
-  int? get estimatedSubtotal => requiresReview ? null : subtotal;
+  int? get estimatedSubtotal => subtotal;
 }
 
 class VerifiedPharmacyBill extends StatelessWidget {
@@ -154,10 +170,10 @@ class PharmacySummary extends StatelessWidget {
     required Map pricing,
     this.lines = const [],
   }) : estimated = false,
-       subtotal = (pricing['service_subtotal'] as num?)?.toInt(),
-       shipping = (pricing['delivery_fee'] as num?)?.toInt(),
-       discount = (pricing['discount_amount'] as num?)?.toInt(),
-       total = (pricing['grand_total'] as num?)?.toInt();
+       subtotal = _safePriceNumber(pricing['service_subtotal']),
+       shipping = _safePriceNumber(pricing['delivery_fee']),
+       discount = _safePriceNumber(pricing['discount_amount']),
+       total = _safePriceNumber(pricing['grand_total']);
 
   final List<PharmacyLine> lines;
   final bool estimated;
@@ -265,7 +281,7 @@ class PharmacySummary extends StatelessWidget {
           if (estimated) const SizedBox(height: AppSpacing.xs),
           if (estimated)
             Text(
-              'Tagihan akhir mengikuti konfirmasi apoteker.',
+              'Ini estimasi berdasarkan katalog. Jika perubahan item atau harga mengubah total, Farmasi akan meminta persetujuan Anda sebelum pembayaran.',
               style: AppTextStyles.bodyMedium.copyWith(
                 color: AppColors.textSecondary,
               ),

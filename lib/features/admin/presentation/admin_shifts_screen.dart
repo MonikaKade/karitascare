@@ -69,7 +69,8 @@ class AdminShiftsScreen extends StatelessWidget {
   Future<void> _showAddShiftDialog(BuildContext context) async {
     final shift = await showDialog<AdminStaffShift>(
       context: context,
-      builder: (context) => const _AddShiftDialog(),
+      builder: (context) =>
+          _AddShiftDialog(staffMembers: controller.staffMembers),
     );
     if (shift != null) {
       controller.addShift(shift);
@@ -227,7 +228,9 @@ class _AddInternalStaffDialogState extends State<_AddInternalStaffDialog> {
 }
 
 class _AddShiftDialog extends StatefulWidget {
-  const _AddShiftDialog();
+  const _AddShiftDialog({this.staffMembers = const []});
+
+  final List<AdminStaffMember> staffMembers;
 
   @override
   State<_AddShiftDialog> createState() => _AddShiftDialogState();
@@ -236,6 +239,7 @@ class _AddShiftDialog extends StatefulWidget {
 class _AddShiftDialogState extends State<_AddShiftDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
+  AdminStaffMember? _selectedStaff;
   UserRole _role = UserRole.nurse;
   int _dayOfWeek = 1;
 
@@ -254,12 +258,35 @@ class _AddShiftDialogState extends State<_AddShiftDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextFormField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Petugas'),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
-            ),
+            if (widget.staffMembers.isNotEmpty)
+              DropdownButtonFormField<AdminStaffMember>(
+                initialValue: _selectedStaff,
+                decoration: const InputDecoration(labelText: 'Pilih Petugas'),
+                items: widget.staffMembers
+                    .map(
+                      (m) => DropdownMenuItem(
+                        value: m,
+                        child: Text('${m.fullName} (${m.role.displayName})'),
+                      ),
+                    )
+                    .toList(),
+                validator: (v) => v == null ? 'Wajib dipilih' : null,
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    _selectedStaff = val;
+                    _nameCtrl.text = val.fullName;
+                    _role = val.role;
+                  });
+                },
+              )
+            else
+              TextFormField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(labelText: 'Nama Petugas'),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+              ),
             const SizedBox(height: 8),
             DropdownButtonFormField<UserRole>(
               initialValue: _role,
@@ -307,12 +334,15 @@ class _AddShiftDialogState extends State<_AddShiftDialog> {
         TextButton(
           onPressed: () {
             if (!_formKey.currentState!.validate()) return;
+            final selected = _selectedStaff;
             Navigator.of(context).pop(
               AdminStaffShift(
                 shiftId: 'sh-${DateTime.now().millisecondsSinceEpoch}',
-                staffUid: 'staff-${DateTime.now().millisecondsSinceEpoch}',
-                staffName: _nameCtrl.text.trim(),
-                staffRole: _role,
+                staffUid:
+                    selected?.uid ??
+                    'staff-${DateTime.now().millisecondsSinceEpoch}',
+                staffName: selected?.fullName ?? _nameCtrl.text.trim(),
+                staffRole: selected?.role ?? _role,
                 dayOfWeek: _dayOfWeek,
                 startTime: '08:00',
                 endTime: '16:00',

@@ -4,11 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../../core/config/app_config.dart';
+import '../../../core/storage/supabase_storage_service.dart';
+import '../../pharmacist/domain/pharmacy_models.dart';
 import '../domain/patient_models.dart';
+import '../presentation/pharmacy_summary.dart';
 import 'checkout_submission.dart';
 
 /// Result of claiming a promo via the `claimPromo` Cloud Function.
@@ -31,22 +32,73 @@ class PatientPortalRepository {
   const PatientPortalRepository(this.uid);
   final String uid;
 
+  static bool canPayBooking({required String status, String? approvalStatus}) =>
+      status == 'waiting_payment' &&
+      approvalStatus != 'pending_patient_approval';
+
+  static String? _mapString(Object? value, String key) {
+    if (value is! Map) return null;
+    final result = value[key];
+    return result is String ? result : null;
+  }
+
+  static void _validatePaymentAmount(
+    Map<String, dynamic>? booking,
+    int amount,
+  ) {
+    final pricing = booking?['pricing'];
+    final expected = pricing is Map ? pricing['grand_total'] : null;
+    final estimateAvailable =
+        pricing is! Map || pricing['estimated_total_available'] != false;
+    if (amount < 0 ||
+        !estimateAvailable ||
+        expected is! num ||
+        !expected.isFinite ||
+        expected < 0 ||
+        expected != expected.toInt() ||
+        expected.toInt() != amount) {
+      throw StateError(
+        'Nominal pembayaran tidak sesuai tagihan yang disetujui.',
+      );
+    }
+  }
+
+  static Map<String, dynamic> pharmacyItemPayload(
+    PharmacyLine item,
+    String id,
+  ) => {
+    'item_id': id,
+    'item_name': item.name,
+    'quantity': item.quantity,
+    'unit': item.unit,
+    'unit_price': item.price,
+    'subtotal': item.subtotal,
+  };
+
+  static Map<String, dynamic> pharmacyPricingPayload({
+    required int subtotal,
+    required int deliveryFee,
+    required int discount,
+    required bool estimateAvailable,
+  }) => {
+    'service_subtotal': subtotal,
+    'delivery_fee': deliveryFee,
+    'discount_amount': discount,
+    'grand_total': (subtotal + deliveryFee - discount).clamp(0, 1 << 30),
+    'estimated_total_available': estimateAvailable,
+  };
+
   FirebaseFirestore get _db {
-    if (Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser?.uid != uid) {
+    if (Firebase.apps.isEmpty ||
+        FirebaseAuth.instance.currentUser?.uid != uid) {
       throw StateError('Sesi Firebase tidak tersedia. Masuk kembali.');
     }
     return FirebaseFirestore.instance;
   }
 
-  FirebaseStorage get _storage {
-    if (Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser?.uid != uid) {
-      throw StateError('Sesi Firebase tidak tersedia. Masuk kembali.');
-    }
-    return FirebaseStorage.instance;
-  }
-
   FirebaseFunctions get _functions {
-    if (Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser?.uid != uid) {
+    if (Firebase.apps.isEmpty ||
+        FirebaseAuth.instance.currentUser?.uid != uid) {
       throw StateError('Sesi Firebase tidak tersedia. Masuk kembali.');
     }
     return FirebaseFunctions.instanceFor(region: 'asia-southeast2');
@@ -218,10 +270,9 @@ class PatientPortalRepository {
         .where('is_active', isEqualTo: true)
         .snapshots()
         .map(
-          (snap) =>
-              snap.docs.where((doc) => doc.data()['is_active'] == true).map((
-                doc,
-              ) {
+          (snap) => snap.docs
+              .where((doc) => doc.data()['is_active'] == true)
+              .map((doc) {
                 final d = doc.data();
                 final needs = d['requires_prescription'] == true;
                 final pkgName =
@@ -245,7 +296,8 @@ class PatientPortalRepository {
                       : (d['base_price'] as num?)?.toInt(),
                   simrsCode: '${d['simrs_service_code'] ?? ''}',
                 );
-              }).toList(),
+              })
+              .toList(),
         );
   }
 
@@ -343,7 +395,9 @@ class PatientPortalRepository {
         });
   }
 
-  Stream<List<Map<String, dynamic>>> patientDocuments(String collection) async* {
+  Stream<List<Map<String, dynamic>>> patientDocuments(
+    String collection,
+  ) async* {
     if (collection != 'bookings' && collection != 'medical_records') {
       throw ArgumentError('Koleksi tidak didukung');
     }
@@ -384,23 +438,39 @@ class PatientPortalRepository {
   // Fase 3.1 & 3.2: Booking, Upload Dokumen, Promo & Pembayaran
   // ---------------------------------------------------------------------------
 
-  Future<String> _upload(String folder, String bookingId, CheckoutFile file) async {
-    final ref = _storage.ref('$folder/$uid/$bookingId/${file.name}');
-    var stage = 'putData';
+  Future<String> _upload(
+    String folder,
+    String bookingId,
+    CheckoutFile file,
+  ) async {
+    if (Firebase.apps.isEmpty ||
+        FirebaseAuth.instance.currentUser?.uid != uid) {
+      throw StateError('Sesi Firebase tidak tersedia. Masuk kembali.');
+    }
+    final requestedPath = '$folder/$uid/$bookingId/${file.name}';
+    final storage = SupabaseStorageService(
+      tokenProvider: () async => FirebaseAuth.instance.currentUser?.uid == uid
+          ? FirebaseAuth.instance.currentUser?.getIdToken()
+          : null,
+    );
     try {
-      final snapshot = await ref.putData(
-        file.bytes,
-        SettableMetadata(contentType: file.contentType),
+      final result = await storage.uploadFile(
+        path: requestedPath,
+        bytes: file.bytes,
+        fileName: file.name,
+        contentType: file.contentType,
       );
-      if (snapshot.state != TaskState.success) {
-        throw FirebaseException(plugin: 'firebase_storage', code: 'upload-failed');
+      if (!result.success ||
+          result.path.trim().isEmpty ||
+          result.path != requestedPath) {
+        throw const StorageApiException(
+          code: 'invalid_response',
+          message: 'Path upload dari server tidak valid.',
+        );
       }
-      stage = 'getDownloadURL';
-      return await snapshot.ref.getDownloadURL();
-    } on FirebaseException catch (error) {
-      // No patient identifiers, file names, URLs or tokens in diagnostic logs.
-      debugPrint('Checkout Storage $folder $stage: ${error.code}');
-      rethrow;
+      return result.path;
+    } finally {
+      storage.dispose();
     }
   }
 
@@ -409,6 +479,72 @@ class PatientPortalRepository {
     required String fileName,
     required Uint8List bytes,
   }) => _upload('prescriptions', bookingId, checkoutFile(fileName, bytes));
+
+  Future<bool> prescriptionObjectExists({
+    required String bookingId,
+    required String path,
+  }) async {
+    if (Firebase.apps.isEmpty ||
+        FirebaseAuth.instance.currentUser?.uid != uid) {
+      throw StateError('Sesi Firebase tidak tersedia. Masuk kembali.');
+    }
+    final segments = path.split('/');
+    if (segments.length != 4 ||
+        segments[0] != 'prescriptions' ||
+        segments[1] != uid ||
+        segments[2] != bookingId ||
+        segments[3].isEmpty) {
+      throw const FormatException('Path resep pada booking tidak valid.');
+    }
+    final storage = SupabaseStorageService(
+      tokenProvider: () async => FirebaseAuth.instance.currentUser?.uid == uid
+          ? FirebaseAuth.instance.currentUser?.getIdToken()
+          : null,
+    );
+    try {
+      final result = await storage.getSignedUrl(path: path);
+      if (result.path != path) {
+        throw const StorageApiException(
+          code: 'invalid_response',
+          message: 'Path file dari server tidak sesuai.',
+        );
+      }
+      return true;
+    } on StorageApiException catch (error) {
+      if (error.statusCode == 404) return false;
+      rethrow;
+    } finally {
+      storage.dispose();
+    }
+  }
+
+  Future<String> retryPrescriptionUpload({
+    required String bookingId,
+    required Uint8List bytes,
+  }) async {
+    final booking = await _db.collection('bookings').doc(bookingId).get();
+    final data = booking.data();
+    if (!booking.exists || data?['patient_uid'] != uid) {
+      throw StateError('Pesanan tidak tersedia untuk akun ini.');
+    }
+    final path = data?['prescription_url'];
+    if (path is! String) {
+      throw const FormatException('Path resep untuk retry tidak tersedia.');
+    }
+    final segments = path.split('/');
+    if (segments.length != 4 ||
+        segments[0] != 'prescriptions' ||
+        segments[1] != uid ||
+        segments[2] != bookingId ||
+        segments[3].isEmpty) {
+      throw const FormatException('Path resep pada booking tidak valid.');
+    }
+    final file = checkoutFile(segments[3], bytes);
+    if (file.name != segments[3]) {
+      throw const FormatException('Nama file resep tersimpan tidak valid.');
+    }
+    return _upload('prescriptions', bookingId, file);
+  }
 
   Future<String> uploadPaymentProof({
     required String bookingId,
@@ -448,11 +584,20 @@ class PatientPortalRepository {
     Uint8List? prescriptionBytes,
     PatientPromo? promo,
     String paymentMethod = 'cod', // 'cod' | 'qris'
+    List<PharmacyLine> pharmacyItems = const [],
   }) async {
     final document = package.needsDocument
         ? checkoutFile(prescriptionFileName, prescriptionBytes)
         : null;
     final config = await loadGlobalConfig();
+    final normalizedPaymentMethod = paymentMethod.toLowerCase();
+    if (normalizedPaymentMethod != 'cod' && normalizedPaymentMethod != 'qris') {
+      throw ArgumentError.value(paymentMethod, 'paymentMethod');
+    }
+    if (normalizedPaymentMethod == 'qris' &&
+        config.hospitalQrisImageUrl.trim().isEmpty) {
+      throw StateError('QRIS belum tersedia. Pilih COD untuk melanjutkan.');
+    }
     final distance = distanceKm(
       config.hospitalLatitude,
       config.hospitalLongitude,
@@ -474,13 +619,15 @@ class PatientPortalRepository {
 
     final prescriptionUrl = document == null
         ? null
-        : await _upload('prescriptions', bookingId, document);
+        : 'prescriptions/$uid/$bookingId/${document.name}';
 
     final isPharmacy = package.isPharmacy;
     final deliveryFee = isPharmacy
         ? shippingCost(distance, config.pharmacyRatePerKm)
         : 0;
-    final serviceSubtotal = isPharmacy ? 0 : (package.price ?? 0);
+    final serviceSubtotal = isPharmacy
+        ? PharmacySelection.request(pharmacyItems).subtotal ?? 0
+        : (package.price ?? 0);
 
     int discountAmount = 0;
     String? claimedPromoId;
@@ -498,6 +645,13 @@ class PatientPortalRepository {
       0,
       1 << 30,
     );
+    final itemSnapshots = [
+      for (final (index, item) in pharmacyItems.indexed)
+        pharmacyItemPayload(
+          item,
+          item.itemId.isEmpty ? 'request-$index' : item.itemId,
+        ),
+    ];
 
     final String initialStatus;
     if (isPharmacy) {
@@ -529,10 +683,11 @@ class PatientPortalRepository {
       'package_id': package.id,
       'package_name': package.name,
       'scheduled_at': Timestamp.fromDate(scheduledAt),
-      'patient_notes':
-          (patientNotes != null && patientNotes.trim().isNotEmpty)
+      'patient_notes': (patientNotes != null && patientNotes.trim().isNotEmpty)
           ? patientNotes.trim()
           : null,
+      // The path is persisted with the booking so the exact same target can be
+      // retried after restart. Storage access requires the booking to exist.
       'prescription_url': prescriptionUrl,
       'is_prescription_verified': false,
       'verified_by_uid': null,
@@ -545,20 +700,37 @@ class PatientPortalRepository {
           : null,
       'status': initialStatus,
       'promo_id': claimedPromoId,
-      'pricing': {
-        'service_subtotal': serviceSubtotal,
-        'delivery_fee': deliveryFee,
-        'discount_amount': discountAmount,
-        'grand_total': grandTotal,
-      },
+      'pricing': isPharmacy
+          ? pharmacyPricingPayload(
+              subtotal: serviceSubtotal,
+              deliveryFee: deliveryFee,
+              discount: discountAmount,
+              estimateAvailable:
+                  PharmacySelection.request(pharmacyItems).subtotal != null,
+            )
+          : {
+              'service_subtotal': serviceSubtotal,
+              'delivery_fee': deliveryFee,
+              'discount_amount': discountAmount,
+              'grand_total': grandTotal,
+            },
+      if (isPharmacy) 'pharmacy_items_snapshot': itemSnapshots,
       'payment_summary': {
-        'method': isPharmacy ? 'cod' : paymentMethod,
+        'method': normalizedPaymentMethod,
         'status': 'unpaid',
       },
       'is_exported_to_simrs': false,
       'created_at': FieldValue.serverTimestamp(),
       'updated_at': FieldValue.serverTimestamp(),
     });
+
+    if (isPharmacy) {
+      for (final row in itemSnapshots) {
+        final itemId = row['item_id'] as String;
+        final itemRef = bookingRef.collection('pharmacy_items').doc(itemId);
+        batch.set(itemRef, row);
+      }
+    }
 
     if (!isPharmacy) {
       final paymentRef = _db.collection('payments').doc(bookingId);
@@ -625,16 +797,61 @@ class PatientPortalRepository {
     required int amount,
     String? qrisProofUrl,
   }) async {
-    final ref = _db.collection('payments').doc(bookingId);
-    await ref.set(
-      _buildPaymentPayload(
-        bookingId: bookingId,
-        method: method,
-        amount: amount,
-        qrisProofUrl: qrisProofUrl,
-      ),
-    );
-    return ref.id;
+    final normalized = method.toLowerCase();
+    if ((normalized != 'cod' && normalized != 'qris') || amount < 0) {
+      throw ArgumentError('Metode atau nominal pembayaran tidak valid.');
+    }
+    if (qrisProofUrl != null) {
+      throw StateError('Gunakan submitQrisPaymentProof untuk mengirim bukti.');
+    }
+    final bookingRef = _db.collection('bookings').doc(bookingId);
+    final paymentRef = _db.collection('payments').doc(bookingId);
+    final configRef = _db.collection('system_settings').doc('global_config');
+    await _db.runTransaction((transaction) async {
+      final booking = await transaction.get(bookingRef);
+      final existing = await transaction.get(paymentRef);
+      final config = normalized == 'qris'
+          ? await transaction.get(configRef)
+          : null;
+      final data = booking.data();
+      if (data?['patient_uid'] != uid ||
+          !canPayBooking(
+            status: _mapString(data, 'status') ?? '',
+            approvalStatus: _mapString(data?['pharmacy_approval'], 'status'),
+          )) {
+        throw StateError('Pesanan belum disetujui untuk pembayaran.');
+      }
+      _validatePaymentAmount(data, amount);
+      final qrisUrl = config?.data()?['hospital_qris_image_url'];
+      if (normalized == 'qris' &&
+          (qrisUrl is! String || qrisUrl.trim().isEmpty)) {
+        throw StateError('QRIS belum tersedia. Pilih COD untuk melanjutkan.');
+      }
+      if (existing.exists) {
+        final current = existing.data() ?? const <String, dynamic>{};
+        if (current['method'] == normalized &&
+            current['amount'] == amount &&
+            current['status'] == 'unpaid') {
+          return;
+        }
+        throw StateError('Pembayaran untuk pesanan ini sudah tercatat.');
+      }
+      transaction.set(
+        paymentRef,
+        _buildPaymentPayload(
+          bookingId: bookingId,
+          method: normalized,
+          amount: amount,
+          qrisProofUrl: qrisProofUrl,
+        ),
+      );
+      transaction.update(bookingRef, {
+        'payment_summary.method': normalized,
+        'payment_summary.status': 'unpaid',
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
+    return paymentRef.id;
   }
 
   Future<void> submitQrisPaymentProof({
@@ -643,71 +860,297 @@ class PatientPortalRepository {
     required String fileName,
     required Uint8List bytes,
   }) async {
+    if (amount < 0) throw ArgumentError.value(amount, 'amount');
     final proofUrl = await uploadPaymentProof(
       bookingId: bookingId,
       fileName: fileName,
       bytes: bytes,
     );
 
+    final bookingRef = _db.collection('bookings').doc(bookingId);
     final paymentRef = _db.collection('payments').doc(bookingId);
-    final existing = await paymentRef.get();
-    final batch = _db.batch();
-
-    if (!existing.exists) {
-      batch.set(
-        paymentRef,
-        _buildPaymentPayload(
-          bookingId: bookingId,
-          method: 'qris',
-          amount: amount,
-          qrisProofUrl: proofUrl,
-        ),
+    final configRef = _db.collection('system_settings').doc('global_config');
+    await _db.runTransaction((transaction) async {
+      final booking = await transaction.get(bookingRef);
+      final existing = await transaction.get(paymentRef);
+      final config = await transaction.get(configRef);
+      final data = booking.data();
+      if (data?['patient_uid'] != uid ||
+          !canPayBooking(
+            status: _mapString(data, 'status') ?? '',
+            approvalStatus: _mapString(data?['pharmacy_approval'], 'status'),
+          )) {
+        throw StateError('Pesanan belum disetujui untuk pembayaran.');
+      }
+      _validatePaymentAmount(data, amount);
+      final qrisUrl = config.data()?['hospital_qris_image_url'];
+      if (qrisUrl is! String || qrisUrl.trim().isEmpty) {
+        throw StateError('QRIS belum tersedia. Pilih COD untuk melanjutkan.');
+      }
+      if (existing.exists && existing.data()?['status'] == 'paid') {
+        throw StateError('Pembayaran pesanan ini sudah lunas.');
+      }
+      _upsertPaymentInTransaction(
+        transaction: transaction,
+        paymentRef: paymentRef,
+        existing: existing,
+        bookingId: bookingId,
+        method: 'qris',
+        amount: amount,
+        qrisProofUrl: proofUrl,
       );
-    } else {
-      batch.update(paymentRef, {
-        'method': 'qris',
-        'qris_proof_url': proofUrl,
-        'status': 'pending_verification',
+      transaction.update(bookingRef, {
+        'payment_summary.method': 'qris',
+        'payment_summary.status': 'pending_check',
+        'updated_at': FieldValue.serverTimestamp(),
       });
-    }
-
-    batch.update(_db.collection('bookings').doc(bookingId), {
-      'payment_summary': {'method': 'qris', 'status': 'pending_check'},
-      'updated_at': FieldValue.serverTimestamp(),
     });
-    await batch.commit();
   }
 
   Future<void> selectCodPaymentForBooking({
     required String bookingId,
     required int amount,
   }) async {
+    if (amount < 0) throw ArgumentError.value(amount, 'amount');
+    final bookingRef = _db.collection('bookings').doc(bookingId);
     final paymentRef = _db.collection('payments').doc(bookingId);
-    final existing = await paymentRef.get();
-    final batch = _db.batch();
+    await _db.runTransaction((transaction) async {
+      final booking = await transaction.get(bookingRef);
+      final existing = await transaction.get(paymentRef);
+      final data = booking.data();
+      if (data?['patient_uid'] != uid ||
+          !canPayBooking(
+            status: _mapString(data, 'status') ?? '',
+            approvalStatus: _mapString(data?['pharmacy_approval'], 'status'),
+          )) {
+        throw StateError('Pesanan belum disetujui untuk pembayaran.');
+      }
+      _validatePaymentAmount(data, amount);
+      if (existing.exists && existing.data()?['status'] == 'paid') {
+        throw StateError('Pembayaran pesanan ini sudah lunas.');
+      }
+      _upsertPaymentInTransaction(
+        transaction: transaction,
+        paymentRef: paymentRef,
+        existing: existing,
+        bookingId: bookingId,
+        method: 'cod',
+        amount: amount,
+      );
+      final categoryId = _mapString(data, 'category_id') ?? '';
+      final currentStatus = _mapString(data, 'status') ?? '';
+      final bookingUpdate = <String, dynamic>{
+        'payment_summary.method': 'cod',
+        'payment_summary.status': 'unpaid',
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+      if (currentStatus == 'waiting_payment') {
+        bookingUpdate['status'] =
+            categoryId == 'farmasi' ? 'ready_to_pack' : 'searching_staff';
+      }
+      transaction.update(bookingRef, bookingUpdate);
+    });
+  }
 
+  void _upsertPaymentInTransaction({
+    required Transaction transaction,
+    required DocumentReference<Map<String, dynamic>> paymentRef,
+    required DocumentSnapshot<Map<String, dynamic>> existing,
+    required String bookingId,
+    required String method,
+    required int amount,
+    String? qrisProofUrl,
+  }) {
     if (!existing.exists) {
-      batch.set(
+      transaction.set(
         paymentRef,
         _buildPaymentPayload(
           bookingId: bookingId,
-          method: 'cod',
+          method: method,
           amount: amount,
+          qrisProofUrl: qrisProofUrl,
         ),
       );
-    } else {
-      batch.update(paymentRef, {
-        'method': 'cod',
-        'qris_proof_url': null,
-        'status': 'unpaid',
-      });
+      return;
     }
-
-    batch.update(_db.collection('bookings').doc(bookingId), {
-      'payment_summary': {'method': 'cod', 'status': 'unpaid'},
+    final normalizedMethod = method.toLowerCase() == 'qris' ? 'qris' : 'cod';
+    final status = (normalizedMethod == 'qris' && qrisProofUrl != null)
+        ? 'pending_verification'
+        : 'unpaid';
+    transaction.update(paymentRef, {
+      'method': normalizedMethod,
+      'qris_proof_url': normalizedMethod == 'qris' ? qrisProofUrl : null,
+      'status': status,
       'updated_at': FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+  }
+
+  Future<void> approvePharmacyChange(
+    String bookingId, {
+    required String proposalId,
+    required int proposalVersion,
+    String? paymentMethod,
+  }) async {
+    final bookingRef = _db.collection('bookings').doc(bookingId);
+    final paymentRef = _db.collection('payments').doc(bookingId);
+    final configRef = _db.collection('system_settings').doc('global_config');
+    await _db.runTransaction((transaction) async {
+      final snap = await transaction.get(bookingRef);
+      final paymentSnap = await transaction.get(paymentRef);
+      final configSnap = await transaction.get(configRef);
+      final data = snap.data();
+      final approval = data?['pharmacy_approval'];
+      if (data?['patient_uid'] != uid ||
+          data?['status'] != 'pending_patient_approval') {
+        throw StateError('Perubahan pesanan tidak menunggu persetujuan.');
+      }
+      if (!PharmacyApprovalProposal.isCurrentPending(
+        approval,
+        proposalId,
+        proposalVersion,
+      )) {
+        throw StateError('Usulan berubah. Muat ulang rincian terbaru.');
+      }
+      final proposal = PharmacyApprovalProposal.tryParse(approval);
+      if (proposal == null) {
+        throw StateError(
+          'Rincian usulan tidak valid. Minta Farmasi memeriksa ulang.',
+        );
+      }
+      final oldRows = (approval['previous_items'] as List).cast<Map>();
+      final itemCollection = bookingRef.collection('pharmacy_items');
+      for (final row in oldRows) {
+        final itemId = row['item_id'] as String;
+        final itemRef = itemCollection.doc(itemId);
+        final itemSnap = await transaction.get(itemRef);
+        final active = itemSnap.data();
+        if (active == null ||
+            active['item_name'] != row['item_name'] ||
+            active['quantity'] != row['quantity'] ||
+            active['unit'] != row['unit'] ||
+            active['unit_price'] != row['unit_price'] ||
+            active['subtotal'] != row['subtotal']) {
+          throw StateError('Item pesanan berubah. Muat ulang rincian terbaru.');
+        }
+      }
+      final storedMethod =
+          _mapString(data?['payment_summary'], 'method') ?? 'cod';
+      final method = (paymentMethod ?? storedMethod).toLowerCase();
+      if (method != 'cod' && method != 'qris') {
+        throw StateError('Metode pembayaran tidak valid.');
+      }
+      final qrisUrl = configSnap.data()?['hospital_qris_image_url'];
+      if (method == 'qris' && (qrisUrl is! String || qrisUrl.trim().isEmpty)) {
+        throw StateError('QRIS belum tersedia. Pilih COD secara eksplisit.');
+      }
+      if (paymentSnap.exists && paymentSnap.data()?['status'] == 'paid') {
+        throw StateError('Pesanan sudah memiliki pembayaran lunas.');
+      }
+      final newRows = [
+        for (final item in proposal.proposedItems)
+          pharmacyItemPayload(
+            PharmacyLine(
+              item.itemName,
+              item.unit,
+              item.quantity,
+              price: item.unitPrice,
+              subtotal: item.subtotal,
+              itemId: item.itemId,
+            ),
+            item.itemId,
+          ),
+      ];
+      final newIds = newRows.map((row) => row['item_id']).toSet();
+      for (final row in oldRows) {
+        final itemId = row['item_id'] as String;
+        if (!newIds.contains(itemId)) {
+          transaction.delete(itemCollection.doc(itemId));
+        }
+      }
+      for (final row in newRows) {
+        transaction.set(itemCollection.doc(row['item_id'] as String), row);
+      }
+      final archived = Map<String, dynamic>.from(approval)
+        ..['status'] = 'approved'
+        ..['resolved_at'] = FieldValue.serverTimestamp();
+      transaction.set(
+        bookingRef.collection('pharmacy_proposals').doc(proposalId),
+        archived,
+      );
+      transaction.update(bookingRef, {
+        'pricing': proposal.proposedPricing,
+        'pharmacy_items_snapshot': newRows,
+        'is_prescription_verified': true,
+        'pharmacy_approval': archived,
+        'status': 'waiting_payment',
+        'payment_summary.status': 'unpaid',
+        'payment_summary.method': method,
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+      transaction.set(
+        paymentRef,
+        _buildPaymentPayload(
+          bookingId: bookingId,
+          method: method,
+          amount: proposal.proposedTotal,
+        ),
+      );
+    });
+  }
+
+  Future<void> rejectPharmacyChange(
+    String bookingId, {
+    required String proposalId,
+    required int proposalVersion,
+  }) async {
+    final ref = _db.collection('bookings').doc(bookingId);
+    final paymentRef = _db.collection('payments').doc(bookingId);
+    await _db.runTransaction((transaction) async {
+      final snap = await transaction.get(ref);
+      final paymentSnap = await transaction.get(paymentRef);
+      final data = snap.data();
+      final approval = data?['pharmacy_approval'];
+      if (data?['patient_uid'] != uid ||
+          data?['status'] != 'pending_patient_approval') {
+        throw StateError('Perubahan pesanan tidak menunggu persetujuan.');
+      }
+      if (!PharmacyApprovalProposal.isCurrentPending(
+        approval,
+        proposalId,
+        proposalVersion,
+      )) {
+        throw StateError('Usulan berubah. Muat ulang rincian terbaru.');
+      }
+      if (paymentSnap.exists) {
+        final payment = paymentSnap.data() ?? const <String, dynamic>{};
+        if (payment['booking_id'] != bookingId) {
+          throw StateError('Dokumen pembayaran tidak cocok dengan booking.');
+        }
+        if (payment['status'] == 'paid') {
+          throw StateError('Booking sudah memiliki pembayaran lunas.');
+        }
+        transaction.update(paymentRef, {
+          'status': 'voided',
+          'void_reason': 'patient_rejected_change',
+          'voided_proposal_id': proposalId,
+          'voided_proposal_version': proposalVersion,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+      }
+      final archived = Map<String, dynamic>.from(approval)
+        ..['status'] = 'rejected'
+        ..['resolved_at'] = FieldValue.serverTimestamp();
+      transaction.set(
+        ref.collection('pharmacy_proposals').doc(proposalId),
+        archived,
+      );
+      transaction.update(ref, {
+        'pharmacy_approval': archived,
+        'status': 'patient_rejected_change',
+        if (paymentSnap.exists) 'payment_summary.status': 'voided',
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   Stream<Map<String, dynamic>?> watchBookingPayment(String bookingId) {

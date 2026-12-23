@@ -8,6 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../core/auth/user_role.dart';
+import '../../../core/storage/supabase_storage_service.dart';
 import '../../staff/domain/staff_models.dart';
 import '../domain/admin_models.dart';
 import 'firestore_admin_repository.dart';
@@ -157,7 +158,7 @@ class MockAdminRepository implements AdminRepository {
     pharmacyRatePerKm: 3000,
     emergencyPhone: '0821-9982-6890',
     infoPhone: '0821-3271-4351',
-    hospitalQrisImageUrl: 'system_assets/qris_rs_karitas.png',
+    hospitalQrisImageUrl: '',
   );
 
   @override
@@ -259,6 +260,7 @@ class AdminController extends ChangeNotifier {
   late AdminSystemSettings _settings;
   late final List<AdminPromo> _promos;
   late final List<AdminStaffShift> _shifts;
+  final List<AdminStaffMember> _staffMembers = [];
 
   @override
   void dispose() {
@@ -274,6 +276,7 @@ class AdminController extends ChangeNotifier {
   AdminSystemSettings get settings => _settings;
   List<AdminPromo> get promos => List.unmodifiable(_promos);
   List<AdminStaffShift> get shifts => List.unmodifiable(_shifts);
+  List<AdminStaffMember> get staffMembers => List.unmodifiable(_staffMembers);
 
   void _subscribeToAdminStreams(FirestoreAdminRepository repo) {
     _subscriptions.addAll([
@@ -305,11 +308,19 @@ class AdminController extends ChangeNotifier {
           ..addAll(items);
         notifyListeners();
       }),
+      repo.watchStaffMembers().listen((items) {
+        _staffMembers
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
     ]);
   }
 
-  List<String> get availableStaffNames =>
-      _shifts.map((s) => s.staffName).toSet().toList();
+  List<String> get availableStaffNames => <String>{
+    ..._staffMembers.map((m) => m.fullName),
+    ..._shifts.map((s) => s.staffName),
+  }.toList();
 
   int get pendingVerificationCount => _orders
       .where(
@@ -369,10 +380,15 @@ class AdminController extends ChangeNotifier {
     final idx = _orders.indexWhere((o) => o.bookingId == bookingId);
     if (idx == -1) return;
 
+    final normalizedName = staffName.trim().toLowerCase();
     final resolvedStaffUid =
         staffUid ??
+        _staffMembers
+            .where((m) => m.fullName.trim().toLowerCase() == normalizedName)
+            .map((m) => m.uid)
+            .firstOrNull ??
         _shifts
-            .where((s) => s.staffName == staffName)
+            .where((s) => s.staffName.trim().toLowerCase() == normalizedName)
             .map((s) => s.staffUid)
             .firstOrNull ??
         '';
@@ -409,10 +425,76 @@ class AdminController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateSettings(AdminSystemSettings next) {
+  Future<void> updateSettings(AdminSystemSettings next) async {
+    final firestoreRepo = _firestoreRepo;
+    if (firestoreRepo != null) {
+      await firestoreRepo.updateSettings(next);
+    }
     _settings = next;
-    _firestoreRepo?.updateSettings(next);
     notifyListeners();
+  }
+
+  Future<String> uploadHospitalQris({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+  }) async {
+    final repository = _firestoreRepo;
+    final user = FirebaseAuth.instance.currentUser;
+    if (repository == null || user == null) {
+      throw StateError(
+        'Penyimpanan QRIS hanya tersedia untuk admin yang masuk.',
+      );
+    }
+    final uid = user.uid;
+    final extension = fileName.split('.').last.toLowerCase();
+    if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+      throw const FormatException(
+        'Ukuran gambar QRIS harus 10 MB atau kurang.',
+      );
+    }
+    if ((extension != 'jpg' && extension != 'jpeg' && extension != 'png') ||
+        (extension == 'png' && contentType != 'image/png') ||
+        ((extension == 'jpg' || extension == 'jpeg') &&
+            contentType != 'image/jpeg')) {
+      throw const FormatException('Gunakan gambar JPG atau PNG yang valid.');
+    }
+    final safeExtension = extension == 'jpeg' ? 'jpg' : extension;
+    final uniqueName =
+        'hospital_qris_${uid}_${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+    final path = 'system_assets/$uniqueName';
+    final storage = SupabaseStorageService(
+      tokenProvider: () async {
+        final currentUser = FirebaseAuth.instance.currentUser;
+        if (currentUser?.uid != uid) return null;
+        return currentUser?.getIdToken();
+      },
+    );
+    try {
+      if (FirebaseAuth.instance.currentUser?.uid != uid) {
+        throw StateError('Sesi admin berubah. Masuk kembali lalu coba lagi.');
+      }
+      final result = await storage.uploadFile(
+        path: path,
+        bytes: bytes,
+        fileName: uniqueName,
+        contentType: contentType,
+      );
+      if (!result.success ||
+          result.path != path ||
+          result.path.trim().isEmpty) {
+        throw const StorageApiException(
+          code: 'invalid_response',
+          message: 'Respons upload QRIS tidak valid.',
+        );
+      }
+      await repository.updateHospitalQrisPath(result.path, uid: uid);
+      _settings = _settings.copyWith(hospitalQrisImageUrl: result.path);
+      notifyListeners();
+      return result.path;
+    } finally {
+      storage.dispose();
+    }
   }
 
   void savePromo(AdminPromo promo) {
