@@ -114,6 +114,37 @@ class FirestoreAdminRepository implements AdminRepository {
         .map((snap) => snap.docs.map(_shiftFromDoc).toList());
   }
 
+  Stream<List<AdminStaffMember>> watchStaffMembers() {
+    return _db
+        .collection('users')
+        .where('is_active', isEqualTo: true)
+        .snapshots()
+        .map((snap) {
+          final members = <AdminStaffMember>[];
+          for (final doc in snap.docs) {
+            final data = doc.data();
+            final role = UserRole.fromString(data['role'] as String?);
+            if (role == null || (!role.isFieldStaff && role != UserRole.pharmacist)) {
+              continue;
+            }
+            final fullName = ((data['full_name'] as String?) ?? '').trim();
+            if (fullName.isEmpty) continue;
+            members.add(
+              AdminStaffMember(
+                uid: doc.id,
+                fullName: fullName,
+                role: role,
+              ),
+            );
+          }
+          members.sort(
+            (a, b) =>
+                a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase()),
+          );
+          return members;
+        });
+  }
+
   Future<void> verifyPrescription(
     String bookingId, {
     required bool approved,
@@ -149,12 +180,52 @@ class FirestoreAdminRepository implements AdminRepository {
     required String staffUid,
     required String staffName,
   }) async {
+    final resolvedUid = await _resolveStaffUid(
+      staffUid: staffUid,
+      staffName: staffName,
+    );
     await _db.collection('bookings').doc(bookingId).update({
-      'assigned_staff_uid': staffUid,
+      'assigned_staff_uid': resolvedUid,
       'assigned_staff_name': staffName,
       'status': 'assigned',
       'updated_at': FieldValue.serverTimestamp(),
     });
+  }
+
+  Future<String> _resolveStaffUid({
+    required String staffUid,
+    required String staffName,
+    UserRole? role,
+  }) async {
+    final trimmedUid = staffUid.trim();
+    if (trimmedUid.isNotEmpty && !trimmedUid.startsWith('staff-')) {
+      final userDoc = await _db.collection('users').doc(trimmedUid).get();
+      if (userDoc.exists) return trimmedUid;
+    }
+
+    final normalizedName = staffName.trim().toLowerCase();
+    if (normalizedName.isEmpty) return trimmedUid;
+
+    final usersSnap = await _db
+        .collection('users')
+        .where('is_active', isEqualTo: true)
+        .get();
+    String? fallbackNameMatch;
+    for (final doc in usersSnap.docs) {
+      final data = doc.data();
+      final userRole = UserRole.fromString(data['role'] as String?);
+      if (userRole == null ||
+          (!userRole.isFieldStaff && userRole != UserRole.pharmacist)) {
+        continue;
+      }
+      final fullName = ((data['full_name'] as String?) ?? '')
+          .trim()
+          .toLowerCase();
+      if (fullName != normalizedName) continue;
+      if (role == null || userRole == role) return doc.id;
+      fallbackNameMatch ??= doc.id;
+    }
+    return fallbackNameMatch ?? trimmedUid;
   }
 
   Future<void> upsertPackage(AdminServicePackage pkg) async {
@@ -228,8 +299,13 @@ class FirestoreAdminRepository implements AdminRepository {
   }
 
   Future<void> createShift(AdminStaffShift shift) async {
+    final resolvedUid = await _resolveStaffUid(
+      staffUid: shift.staffUid,
+      staffName: shift.staffName,
+      role: shift.staffRole,
+    );
     await _db.collection('staff_shifts').doc(shift.shiftId).set({
-      'staff_uid': shift.staffUid,
+      'staff_uid': resolvedUid,
       'staff_name': shift.staffName,
       'staff_role': shift.staffRole.firestoreValue,
       'day_of_week': shift.dayOfWeek,

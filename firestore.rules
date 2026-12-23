@@ -218,10 +218,42 @@ service cloud.firestore {
     function isValidPatientPaymentSummaryUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let summary = request.resource.data.payment_summary;
-      return changed.hasOnly(['payment_summary', 'updated_at'])
-        && resource.data.payment_summary.status != 'paid'
+      let validSummary = resource.data.payment_summary.status != 'paid'
         && summary.status in ['unpaid', 'pending_check']
         && summary.method in ['cod', 'qris'];
+      let validCodAdvance = changed.hasOnly(['payment_summary', 'status', 'updated_at'])
+        && resource.data.status == 'waiting_payment'
+        && summary.method == 'cod'
+        && summary.status == 'unpaid'
+        && (
+          (resource.data.category_id == 'farmasi' && request.resource.data.status == 'ready_to_pack')
+          || (resource.data.category_id != 'farmasi' && request.resource.data.status == 'searching_staff')
+        );
+      return validSummary
+        && (
+          changed.hasOnly(['payment_summary', 'updated_at'])
+          || validCodAdvance
+        );
+    }
+
+    function isValidPatientPharmacyApprovalUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.category_id == 'farmasi'
+        && resource.data.status == 'pending_patient_approval'
+        && resource.data.payment_summary.status != 'paid'
+        && changed.hasOnly([
+          'pricing',
+          'pharmacy_items_snapshot',
+          'is_prescription_verified',
+          'pharmacy_approval',
+          'status',
+          'payment_summary',
+          'updated_at'
+        ])
+        && request.resource.data.status in [
+          'waiting_payment',
+          'patient_rejected_change'
+        ];
     }
 
     function isValidAssignedCourierSearchingPaymentSummaryUpdate(bookingId) {
@@ -280,14 +312,27 @@ service cloud.firestore {
 
     function isValidPatientPaymentUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
-      return changed.hasOnly(['method', 'qris_proof_url', 'status'])
+      return changed.hasOnly([
+          'method',
+          'qris_proof_url',
+          'status',
+          'void_reason',
+          'voided_proposal_id',
+          'voided_proposal_version',
+          'updated_at'
+        ])
         && resource.data.status != 'paid'
         && request.resource.data.method in ['cod', 'qris']
         && request.resource.data.status in [
           'unpaid',
           'pending_verification',
-          'failed'
-        ];
+          'failed',
+          'voided'
+        ]
+        && (
+          request.resource.data.status != 'voided'
+          || request.resource.data.void_reason == 'patient_rejected_change'
+        );
     }
 
     function isValidPaymentBookingRelation(payment, paymentId) {
@@ -362,6 +407,7 @@ service cloud.firestore {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly([
         'pricing',
+        'pharmacy_approval',
         'is_prescription_verified',
         'verified_by_uid',
         'status',
@@ -380,6 +426,7 @@ service cloud.firestore {
       )
       && request.resource.data.status in [
         'pending_verification',
+        'pending_patient_approval',
         'waiting_payment',
         'ready_to_pack',
         'searching_staff',
@@ -603,7 +650,7 @@ service cloud.firestore {
             && isValidPharmacistBookingUpdate(bookingId))
         || (isActiveUser()
             && resource.data.patient_uid == request.auth.uid
-            && isValidPatientPaymentSummaryUpdate());
+            && (isValidPatientPaymentSummaryUpdate() || isValidPatientPharmacyApprovalUpdate()));
 
       allow delete: if isAdmin();
 
@@ -623,14 +670,49 @@ service cloud.firestore {
               !exists(/databases/$(database)/documents/payments/$(bookingId))
               || get(/databases/$(database)/documents/payments/$(bookingId)).data.status != 'paid'
             )
+          )
+          || (
+            isActiveUser()
+            && userRole() == 'patient'
+            && existsAfter(/databases/$(database)/documents/bookings/$(bookingId))
+            && getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.patient_uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.category_id == 'farmasi'
+            && getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.payment_summary.status != 'paid'
+            && (
+              getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.status == 'pending_verification'
+              || (
+                exists(/databases/$(database)/documents/bookings/$(bookingId))
+                && bookingData(bookingId).status == 'pending_patient_approval'
+                && getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.status == 'waiting_payment'
+              )
+            )
+          );
+      }
+
+      match /pharmacy_proposals/{proposalId} {
+        allow read: if isAdmin()
+          || (isPharmacist() && bookingData(bookingId).category_id == 'farmasi')
+          || (isActiveUser() && bookingData(bookingId).patient_uid == request.auth.uid);
+        allow write: if isAdmin()
+          || (isPharmacist() && bookingData(bookingId).category_id == 'farmasi')
+          || (
+            isActiveUser()
+            && bookingData(bookingId).patient_uid == request.auth.uid
+            && bookingData(bookingId).category_id == 'farmasi'
+            && bookingData(bookingId).status == 'pending_patient_approval'
           );
       }
     }
 
     match /payments/{paymentId} {
       allow read: if isAdmin()
-        || (isActiveUser() && resource.data.patient_uid == request.auth.uid)
-        || (isInternalStaff() && (
+        || (isActiveUser() && (
+          (resource == null
+            && exists(/databases/$(database)/documents/bookings/$(paymentId))
+            && bookingData(paymentId).patient_uid == request.auth.uid)
+          || (resource != null && resource.data.patient_uid == request.auth.uid)
+        ))
+        || (isInternalStaff() && resource != null && (
           bookingData(resource.data.booking_id).assigned_staff_uid == request.auth.uid ||
           bookingData(resource.data.booking_id).courier_uid == request.auth.uid
         ));
@@ -651,9 +733,10 @@ service cloud.firestore {
       // Patient collection queries must be provable from the query constraint
       // alone. Staff access remains behind the current booking/assignment
       // validation in canReadClinicalMedicalRecord().
-      allow read: if (isActiveUser()
-          && userRole() == 'patient'
-          && resource.data.patient_uid == request.auth.uid)
+      allow read: if isAdmin()
+        || (isActiveUser()
+            && userRole() == 'patient'
+            && resource.data.patient_uid == request.auth.uid)
         || canReadClinicalMedicalRecord(resource.data);
 
       allow create: if isValidMedicalRecordCreate() || isValidAdminMedicalRecordCreate();

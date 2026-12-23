@@ -260,6 +260,7 @@ class AdminController extends ChangeNotifier {
   late AdminSystemSettings _settings;
   late final List<AdminPromo> _promos;
   late final List<AdminStaffShift> _shifts;
+  final List<AdminStaffMember> _staffMembers = [];
 
   @override
   void dispose() {
@@ -275,6 +276,7 @@ class AdminController extends ChangeNotifier {
   AdminSystemSettings get settings => _settings;
   List<AdminPromo> get promos => List.unmodifiable(_promos);
   List<AdminStaffShift> get shifts => List.unmodifiable(_shifts);
+  List<AdminStaffMember> get staffMembers => List.unmodifiable(_staffMembers);
 
   void _subscribeToAdminStreams(FirestoreAdminRepository repo) {
     _subscriptions.addAll([
@@ -306,11 +308,19 @@ class AdminController extends ChangeNotifier {
           ..addAll(items);
         notifyListeners();
       }),
+      repo.watchStaffMembers().listen((items) {
+        _staffMembers
+          ..clear()
+          ..addAll(items);
+        notifyListeners();
+      }),
     ]);
   }
 
-  List<String> get availableStaffNames =>
-      _shifts.map((s) => s.staffName).toSet().toList();
+  List<String> get availableStaffNames => <String>{
+    ..._staffMembers.map((m) => m.fullName),
+    ..._shifts.map((s) => s.staffName),
+  }.toList();
 
   int get pendingVerificationCount => _orders
       .where(
@@ -370,10 +380,15 @@ class AdminController extends ChangeNotifier {
     final idx = _orders.indexWhere((o) => o.bookingId == bookingId);
     if (idx == -1) return;
 
+    final normalizedName = staffName.trim().toLowerCase();
     final resolvedStaffUid =
         staffUid ??
+        _staffMembers
+            .where((m) => m.fullName.trim().toLowerCase() == normalizedName)
+            .map((m) => m.uid)
+            .firstOrNull ??
         _shifts
-            .where((s) => s.staffName == staffName)
+            .where((s) => s.staffName.trim().toLowerCase() == normalizedName)
             .map((s) => s.staffUid)
             .firstOrNull ??
         '';

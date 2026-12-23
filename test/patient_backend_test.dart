@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:karitascare/features/auth/data/patient_auth_service.dart';
 import 'package:karitascare/features/patient/data/patient_portal_repository.dart';
 import 'package:karitascare/features/patient/domain/patient_models.dart';
+import 'package:karitascare/features/patient/presentation/patient_notifications.dart';
 import 'package:karitascare/features/patient/presentation/pharmacy_summary.dart';
 
 void main() {
@@ -225,5 +226,59 @@ void main() {
         expect(withProof['qris_proof_url'], 'https://example.com/proof.jpg');
       },
     );
+  });
+
+  group('Patient notification inbox for pharmacy confirmation', () {
+    test('populates inbox on initial actionable bill and alerts on transition', () {
+      final inbox = PatientNotificationInbox('patient-1');
+
+      final initialAlerts = inbox.syncFromBookings(
+        [
+          {
+            '_id': 'b-1',
+            'patient_uid': 'patient-1',
+            'package_name': 'Obat OTC',
+            'status': 'pending_verification',
+          },
+          {
+            '_id': 'b-2',
+            'patient_uid': 'patient-1',
+            'package_name': 'Resep Umum',
+            'status': 'waiting_payment',
+            'pricing': {'grand_total': 45000},
+          },
+        ],
+        labelForStatus: bookingLabel,
+        formatTotal: rupiah,
+      );
+
+      expect(initialAlerts, isEmpty);
+      expect(inbox.notices.value.containsKey('b-1'), isFalse);
+      expect(
+        inbox.notices.value['b-2'],
+        contains('sudah dikonfirmasi Farmasi'),
+      );
+
+      final transitionAlerts = inbox.syncFromBookings(
+        [
+          {
+            '_id': 'b-1',
+            'patient_uid': 'patient-1',
+            'package_name': 'Obat OTC',
+            'status': 'waiting_payment',
+            'pricing': {'grand_total': 25000},
+          },
+        ],
+        labelForStatus: bookingLabel,
+        formatTotal: rupiah,
+      );
+
+      expect(transitionAlerts, hasLength(1));
+      expect(transitionAlerts.first, contains('Obat OTC'));
+      expect(transitionAlerts.first, contains('sudah dikonfirmasi Farmasi'));
+      expect(inbox.notices.value['b-1'], transitionAlerts.first);
+
+      inbox.dispose();
+    });
   });
 }

@@ -597,6 +597,7 @@ String bookingLabel(String status) =>
       'pending_patient_approval': 'Menunggu persetujuan perubahan',
       'patient_rejected_change': 'Perubahan ditolak pasien',
       'waiting_payment': 'Menunggu pembayaran',
+      'ready_to_pack': 'Siap dikemas',
       'searching_staff': 'Mencari petugas',
       'assigned': 'Petugas ditugaskan',
       'on_the_way': 'Dalam perjalanan',

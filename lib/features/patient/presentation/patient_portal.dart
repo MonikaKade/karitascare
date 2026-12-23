@@ -72,6 +72,7 @@ class _PatientPortalState extends State<PatientPortal> {
       PatientNotificationInbox(widget.session.uid);
   StreamSubscription<RemoteMessage>? foregroundMessages, openedMessages;
   StreamSubscription<String>? fcmTokenRefreshSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _bookingNoticeSub;
   final _authService = const PatientAuthService();
   int activeAddress = 0;
   late String name = widget.session.fullName;
@@ -104,6 +105,17 @@ class _PatientPortalState extends State<PatientPortal> {
       openedMessages = FirebaseMessaging.onMessageOpenedApp.listen(
         (message) => receiveMessage(message, navigate: true),
       );
+      _bookingNoticeSub = repository.patientDocuments('bookings').listen((rows) {
+        if (!mounted) return;
+        final alerts = notificationInbox.syncFromBookings(
+          rows,
+          labelForStatus: bookingLabel,
+          formatTotal: rupiah,
+        );
+        if (alerts.isNotEmpty) {
+          showMessage(context, alerts.first);
+        }
+      }, onError: (_) {});
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         try {
           final message = await FirebaseMessaging.instance.getInitialMessage();
@@ -119,6 +131,7 @@ class _PatientPortalState extends State<PatientPortal> {
 
   @override
   void dispose() {
+    _bookingNoticeSub?.cancel();
     fcmTokenRefreshSub?.cancel();
     foregroundMessages?.cancel();
     openedMessages?.cancel();
@@ -412,6 +425,7 @@ class _PatientPortalState extends State<PatientPortal> {
       onOrders: () => open(orderPage()),
       onNotifications: () => open(notificationPage()),
       onProfile: () => open(profilePage()),
+      notificationNotices: notificationInbox.notices,
     );
     if (demo) {
       return home(
@@ -781,7 +795,10 @@ class _PatientPortalState extends State<PatientPortal> {
         ),
       ];
     }
-    final index = bookingStages.indexOf(status);
+    final effectiveStatus = status == 'ready_to_pack'
+        ? 'searching_staff'
+        : status;
+    final index = bookingStages.indexOf(effectiveStatus);
     return [
       Text('Status: ${bookingLabel(status)}'),
       for (var i = 0; i < bookingStages.length; i++)
@@ -1074,7 +1091,16 @@ class _PatientPortalState extends State<PatientPortal> {
       : ValueListenableBuilder<Map<String, String>>(
           valueListenable: notificationInbox.notices,
           builder: (context, messages, _) => page('Notifikasi', [
-            if (messages.isEmpty) const EmptyPatientNotifications(),
+            if (messages.isEmpty)
+              const EmptyPatientNotifications()
+            else
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: Text(
+                  'Ada ${messages.length} notifikasi',
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
             for (final item in messages.entries)
               PatientNotificationCard(
                 message: item.value,

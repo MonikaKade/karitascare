@@ -890,14 +890,14 @@ class PatientPortalRepository {
       if (existing.exists && existing.data()?['status'] == 'paid') {
         throw StateError('Pembayaran pesanan ini sudah lunas.');
       }
-      transaction.set(
-        paymentRef,
-        _buildPaymentPayload(
-          bookingId: bookingId,
-          method: 'qris',
-          amount: amount,
-          qrisProofUrl: proofUrl,
-        ),
+      _upsertPaymentInTransaction(
+        transaction: transaction,
+        paymentRef: paymentRef,
+        existing: existing,
+        bookingId: bookingId,
+        method: 'qris',
+        amount: amount,
+        qrisProofUrl: proofUrl,
       );
       transaction.update(bookingRef, {
         'payment_summary.method': 'qris',
@@ -929,19 +929,59 @@ class PatientPortalRepository {
       if (existing.exists && existing.data()?['status'] == 'paid') {
         throw StateError('Pembayaran pesanan ini sudah lunas.');
       }
+      _upsertPaymentInTransaction(
+        transaction: transaction,
+        paymentRef: paymentRef,
+        existing: existing,
+        bookingId: bookingId,
+        method: 'cod',
+        amount: amount,
+      );
+      final categoryId = _mapString(data, 'category_id') ?? '';
+      final currentStatus = _mapString(data, 'status') ?? '';
+      final bookingUpdate = <String, dynamic>{
+        'payment_summary.method': 'cod',
+        'payment_summary.status': 'unpaid',
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+      if (currentStatus == 'waiting_payment') {
+        bookingUpdate['status'] =
+            categoryId == 'farmasi' ? 'ready_to_pack' : 'searching_staff';
+      }
+      transaction.update(bookingRef, bookingUpdate);
+    });
+  }
+
+  void _upsertPaymentInTransaction({
+    required Transaction transaction,
+    required DocumentReference<Map<String, dynamic>> paymentRef,
+    required DocumentSnapshot<Map<String, dynamic>> existing,
+    required String bookingId,
+    required String method,
+    required int amount,
+    String? qrisProofUrl,
+  }) {
+    if (!existing.exists) {
       transaction.set(
         paymentRef,
         _buildPaymentPayload(
           bookingId: bookingId,
-          method: 'cod',
+          method: method,
           amount: amount,
+          qrisProofUrl: qrisProofUrl,
         ),
       );
-      transaction.update(bookingRef, {
-        'payment_summary.method': 'cod',
-        'payment_summary.status': 'unpaid',
-        'updated_at': FieldValue.serverTimestamp(),
-      });
+      return;
+    }
+    final normalizedMethod = method.toLowerCase() == 'qris' ? 'qris' : 'cod';
+    final status = (normalizedMethod == 'qris' && qrisProofUrl != null)
+        ? 'pending_verification'
+        : 'unpaid';
+    transaction.update(paymentRef, {
+      'method': normalizedMethod,
+      'qris_proof_url': normalizedMethod == 'qris' ? qrisProofUrl : null,
+      'status': status,
+      'updated_at': FieldValue.serverTimestamp(),
     });
   }
 

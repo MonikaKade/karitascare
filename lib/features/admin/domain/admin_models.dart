@@ -296,3 +296,16 @@ class AdminOrder {
     );
   }
 }
+
+/// Active internal staff account loaded from Firestore `users`.
+class AdminStaffMember {
+  const AdminStaffMember({
+    required this.uid,
+    required this.fullName,
+    required this.role,
+  });
+
+  final String uid;
+  final String fullName;
+  final UserRole role;
+}
