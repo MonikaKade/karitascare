@@ -23,6 +23,7 @@ enum PharmacyOrderStatus {
   waitingPayment('waiting_payment', 'Menunggu Pembayaran'),
   readyToPack('ready_to_pack', 'Siap Dikemas'),
   searchingCourier('searching_staff', 'Mencari Pengantar RS'),
+  assigned('assigned', 'Kurir Ditugaskan'),
   onDelivery('on_the_way', 'Dalam Perjalanan'),
   completed('completed', 'Obat Diterima'),
   cancelled('cancelled', 'Ditolak');

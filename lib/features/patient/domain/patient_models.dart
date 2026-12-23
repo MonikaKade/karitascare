@@ -580,15 +580,12 @@ String rupiah(int? value) {
 }
 
 const bookingStages = [
-  'pending_verification',
-  'pending_patient_approval',
   'waiting_payment',
   'searching_staff',
   'assigned',
   'on_the_way',
   'in_progress',
   'completed',
-  'patient_rejected_change',
 ];
 String bookingLabel(String status) =>
     const {

@@ -211,7 +211,12 @@ class _PatientPortalState extends State<PatientPortal> {
         style: Theme.of(context).textTheme.titleLarge,
       ),
       gap(),
-      ...timeline(status),
+      ...timeline(
+        status,
+        isPharmacy: pharmacy,
+        paymentMethod: payMethod,
+        paymentStatus: payStatus,
+      ),
       gap(),
       Text('Petugas: ${data['assigned_staff_name'] ?? 'Belum ditugaskan'}'),
       if (data['courier_name'] != null) Text('Kurir: ${data['courier_name']}'),
@@ -299,7 +304,36 @@ class _PatientPortalState extends State<PatientPortal> {
       else
         Text('Total tagihan: ${rupiah(grandTotal)}'),
       Text('Metode pembayaran: ${payMethod.toUpperCase()} ($payStatus)'),
-      if (grandTotal != null &&
+      if (payMethod == 'cod') ...[
+        const SizedBox(height: 6),
+        const Text(
+          'Pembayaran Tunai (COD) dibayarkan langsung ke petugas/kurir saat tiba. Tidak perlu unggah bukti bayar.',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+        ),
+        if (grandTotal != null &&
+            payStatus == 'unpaid' &&
+            status == 'waiting_payment') ...[
+          gap(),
+          PrimaryButton(
+            label: 'Konfirmasi Pesanan (COD)',
+            onPressed: () async {
+              try {
+                await repository.selectCodPaymentForBooking(
+                  bookingId: id,
+                  amount: grandTotal,
+                );
+                if (mounted) {
+                  message('Pesanan COD dikonfirmasi. Menunggu petugas/kurir.');
+                }
+              } catch (e) {
+                if (mounted) {
+                  message('Gagal mengonfirmasi COD: $e');
+                }
+              }
+            },
+          ),
+        ],
+      ] else if (grandTotal != null &&
           payStatus == 'unpaid' &&
           PatientPortalRepository.canPayBooking(
             status: status,
@@ -785,7 +819,12 @@ class _PatientPortalState extends State<PatientPortal> {
     });
   }
 
-  List<Widget> timeline(String status) {
+  List<Widget> timeline(
+    String status, {
+    bool isPharmacy = false,
+    String paymentMethod = 'cod',
+    String paymentStatus = 'unpaid',
+  }) {
     if (status == 'patient_rejected_change') {
       return [
         const ListTile(
@@ -795,12 +834,71 @@ class _PatientPortalState extends State<PatientPortal> {
         ),
       ];
     }
-    final effectiveStatus = status == 'ready_to_pack'
-        ? 'searching_staff'
-        : status;
+
+    if (isPharmacy) {
+      final isCod = paymentMethod.toLowerCase() == 'cod';
+      final steps = isCod
+          ? const <(String, String)>[
+              ('received', 'Pesanan diterima'),
+              ('packing', 'Paket dikemas'),
+              ('assigned', 'Kurir ditugaskan'),
+              ('on_the_way', 'Diantar kurir'),
+              ('cod_paid', 'Diterima & konfirmasi COD'),
+              ('completed', 'Pesanan selesai'),
+            ]
+          : const <(String, String)>[
+              ('waiting_payment', 'Konfirmasi pembayaran QRIS'),
+              ('received', 'Pesanan diterima'),
+              ('packing', 'Paket dikemas'),
+              ('assigned', 'Kurir ditugaskan'),
+              ('on_the_way', 'Diantar kurir'),
+              ('completed', 'Pesanan selesai'),
+            ];
+
+      final activeKey = switch (status) {
+        'waiting_payment' || 'pending_verification' || 'pending_patient_approval' =>
+          isCod ? 'received' : 'waiting_payment',
+        'ready_to_pack' => 'received',
+        'searching_staff' => 'packing',
+        'assigned' => 'assigned',
+        'on_the_way' => (isCod && paymentStatus == 'paid') ? 'cod_paid' : 'on_the_way',
+        'in_progress' => isCod ? 'cod_paid' : 'on_the_way',
+        'completed' => 'completed',
+        _ => steps.first.$1,
+      };
+      final index = steps.indexWhere((s) => s.$1 == activeKey);
+      final currentLabel = index >= 0 ? steps[index].$2 : bookingLabel(status);
+
+      return [
+        Text('Status: $currentLabel'),
+        for (var i = 0; i < steps.length; i++)
+          ListTile(
+            dense: true,
+            leading: Icon(
+              i < index
+                  ? Icons.check_circle
+                  : i == index
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+            ),
+            title: Text(steps[i].$2),
+          ),
+      ];
+    }
+
+    final effectiveStatus = switch (status) {
+      'ready_to_pack' => 'searching_staff',
+      'pending_verification' || 'pending_patient_approval' =>
+        paymentMethod.toLowerCase() == 'cod'
+            ? 'searching_staff'
+            : 'waiting_payment',
+      _ => status,
+    };
     final index = bookingStages.indexOf(effectiveStatus);
+    final headerLabel =
+        index >= 0 ? bookingLabel(bookingStages[index]) : bookingLabel(status);
     return [
-      Text('Status: ${bookingLabel(status)}'),
+      Text('Status: $headerLabel'),
       for (var i = 0; i < bookingStages.length; i++)
         ListTile(
           dense: true,
@@ -831,9 +929,9 @@ class _PatientPortalState extends State<PatientPortal> {
       Text('Metode: ${o.method}'),
       ...timeline(o.status),
       Text(
-        'Petugas: ${bookingStages.indexOf(o.status) >= 3 ? 'Petugas Demo (contoh)' : 'Belum ditugaskan'}',
+        'Petugas: ${bookingStages.indexOf(o.status) >= bookingStages.indexOf('assigned') ? 'Petugas Demo (contoh)' : 'Belum ditugaskan'}',
       ),
-      if (bookingStages.indexOf(o.status) >= 3)
+      if (bookingStages.indexOf(o.status) >= bookingStages.indexOf('assigned'))
         Text(
           'Peran: ${const {'keperawatan': 'Perawat', 'fisioterapi': 'Fisioterapis', 'farmasi': 'Kurir RS', 'lab': 'Analis Lab'}[o.package.category] ?? '-'}',
         ),

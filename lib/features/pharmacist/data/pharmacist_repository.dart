@@ -18,6 +18,7 @@ abstract class PharmacistRepository {
   );
   void rejectOrder(String bookingId, String reason);
   void triggerCourierAutoMatch(String bookingId);
+  void acceptCourierAssignment(String bookingId);
   void advanceCourierStatus(String bookingId);
   void confirmCourierCod(String bookingId);
 }
@@ -145,6 +146,9 @@ class MockPharmacistRepository implements PharmacistRepository {
   void triggerCourierAutoMatch(String bookingId) {}
 
   @override
+  void acceptCourierAssignment(String bookingId) {}
+
+  @override
   void advanceCourierStatus(String bookingId) {}
 
   @override
@@ -201,6 +205,7 @@ class PharmacistController extends ChangeNotifier {
         (o) =>
             o.status == PharmacyOrderStatus.readyToPack ||
             o.status == PharmacyOrderStatus.searchingCourier ||
+            o.status == PharmacyOrderStatus.assigned ||
             o.status == PharmacyOrderStatus.onDelivery,
       )
       .toList();
@@ -218,6 +223,7 @@ class PharmacistController extends ChangeNotifier {
       .where(
         (o) =>
             o.status == PharmacyOrderStatus.searchingCourier ||
+            o.status == PharmacyOrderStatus.assigned ||
             o.status == PharmacyOrderStatus.onDelivery,
       )
       .toList();
@@ -282,13 +288,25 @@ class PharmacistController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void acceptCourierAssignment(String bookingId) {
+    final index = _orders.indexWhere((o) => o.bookingId == bookingId);
+    if (index == -1) return;
+
+    _repository.acceptCourierAssignment(bookingId);
+    _orders[index] = _orders[index].copyWith(
+      status: PharmacyOrderStatus.assigned,
+    );
+    notifyListeners();
+  }
+
   void advanceCourierStatus(String bookingId) {
     final index = _orders.indexWhere((o) => o.bookingId == bookingId);
     if (index == -1) return;
 
     final current = _orders[index];
     final nextStatus = switch (current.status) {
-      PharmacyOrderStatus.searchingCourier => PharmacyOrderStatus.onDelivery,
+      PharmacyOrderStatus.searchingCourier ||
+      PharmacyOrderStatus.assigned => PharmacyOrderStatus.onDelivery,
       PharmacyOrderStatus.onDelivery => PharmacyOrderStatus.completed,
       _ => current.status,
     };

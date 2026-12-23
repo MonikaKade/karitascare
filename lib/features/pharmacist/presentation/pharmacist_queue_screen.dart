@@ -17,8 +17,7 @@ class PharmacistQueueScreen extends StatefulWidget {
 }
 
 class _PharmacistQueueScreenState extends State<PharmacistQueueScreen> {
-  PharmacyOrderStatus? _selectedFilter =
-      PharmacyOrderStatus.pendingVerification;
+  PharmacyOrderStatus? _selectedFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -44,35 +43,9 @@ class _PharmacistQueueScreenState extends State<PharmacistQueueScreen> {
                 child: Row(
                   children: [
                     _FilterChip(
-                      label: 'Perlu Verifikasi',
-                      selected:
-                          _selectedFilter ==
-                          PharmacyOrderStatus.pendingVerification,
-                      onTap: () => setState(
-                        () => _selectedFilter =
-                            PharmacyOrderStatus.pendingVerification,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _FilterChip(
-                      label: 'Menunggu Pembayaran',
-                      selected:
-                          _selectedFilter == PharmacyOrderStatus.waitingPayment,
-                      onTap: () => setState(
-                        () => _selectedFilter =
-                            PharmacyOrderStatus.waitingPayment,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _FilterChip(
-                      label: 'Menunggu Persetujuan Pasien',
-                      selected:
-                          _selectedFilter ==
-                          PharmacyOrderStatus.pendingPatientApproval,
-                      onTap: () => setState(
-                        () => _selectedFilter =
-                            PharmacyOrderStatus.pendingPatientApproval,
-                      ),
+                      label: 'Semua Aktif',
+                      selected: _selectedFilter == null,
+                      onTap: () => setState(() => _selectedFilter = null),
                     ),
                     const SizedBox(width: 8),
                     _FilterChip(
@@ -85,9 +58,13 @@ class _PharmacistQueueScreenState extends State<PharmacistQueueScreen> {
                     ),
                     const SizedBox(width: 8),
                     _FilterChip(
-                      label: 'Semua Aktif',
-                      selected: _selectedFilter == null,
-                      onTap: () => setState(() => _selectedFilter = null),
+                      label: 'Menunggu Pembayaran',
+                      selected:
+                          _selectedFilter == PharmacyOrderStatus.waitingPayment,
+                      onTap: () => setState(
+                        () => _selectedFilter =
+                            PharmacyOrderStatus.waitingPayment,
+                      ),
                     ),
                   ],
                 ),
@@ -159,7 +136,8 @@ class _PharmacyOrderCard extends StatelessWidget {
       PharmacyOrderStatus.pendingVerification => BadgeTone.pending,
       PharmacyOrderStatus.pendingPatientApproval => BadgeTone.pending,
       PharmacyOrderStatus.waitingPayment => BadgeTone.warning,
-      PharmacyOrderStatus.readyToPack => BadgeTone.primary,
+      PharmacyOrderStatus.readyToPack ||
+      PharmacyOrderStatus.assigned => BadgeTone.primary,
       PharmacyOrderStatus.searchingCourier ||
       PharmacyOrderStatus.onDelivery => BadgeTone.warning,
       PharmacyOrderStatus.completed => BadgeTone.success,

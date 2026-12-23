@@ -182,6 +182,11 @@ class StaffTasksScreen extends StatelessWidget {
                         order: order,
                         onTap: () =>
                             context.push('/staff/courier/${order.bookingId}'),
+                        onAccept: order.status ==
+                                PharmacyOrderStatus.searchingCourier
+                            ? () => pharmacistController
+                                .acceptCourierAssignment(order.bookingId)
+                            : null,
                       ),
                     ),
               ] else if (activeTasks.isEmpty)
@@ -373,13 +378,25 @@ class _VisitTaskCard extends StatelessWidget {
 }
 
 class _CourierDeliveryCard extends StatelessWidget {
-  const _CourierDeliveryCard({required this.order, required this.onTap});
+  const _CourierDeliveryCard({
+    required this.order,
+    required this.onTap,
+    this.onAccept,
+  });
 
   final PharmacyOrder order;
   final VoidCallback onTap;
+  final VoidCallback? onAccept;
 
   @override
   Widget build(BuildContext context) {
+    final statusTone = switch (order.status) {
+      PharmacyOrderStatus.completed => BadgeTone.success,
+      PharmacyOrderStatus.assigned ||
+      PharmacyOrderStatus.onDelivery => BadgeTone.primary,
+      _ => BadgeTone.warning,
+    };
+
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -390,7 +407,6 @@ class _CourierDeliveryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
                     child: Text(
@@ -400,10 +416,29 @@ class _CourierDeliveryCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  StatusBadge(
-                    label: order.status.label,
-                    tone: BadgeTone.warning,
+                  Flexible(
+                    child: StatusBadge(
+                      label: order.status.label,
+                      tone: statusTone,
+                    ),
                   ),
+                  if (onAccept != null) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      tooltip: 'Terima Tugas (Kurir Ditugaskan)',
+                      onPressed: onAccept,
+                      icon: const Icon(
+                        Icons.check_circle_outline_rounded,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 8),

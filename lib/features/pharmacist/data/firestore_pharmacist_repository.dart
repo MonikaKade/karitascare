@@ -327,6 +327,18 @@ class FirestorePharmacistRepository implements PharmacistRepository {
   }
 
   @override
+  void acceptCourierAssignment(String bookingId) {
+    unawaited(_acceptCourierAssignmentAsync(bookingId));
+  }
+
+  Future<void> _acceptCourierAssignmentAsync(String bookingId) async {
+    await _db.collection('bookings').doc(bookingId).update({
+      'status': 'assigned',
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
   void advanceCourierStatus(String bookingId) {
     unawaited(_advanceCourierStatusAsync(bookingId));
   }
@@ -336,7 +348,7 @@ class FirestorePharmacistRepository implements PharmacistRepository {
     final snap = await ref.get();
     final current = snap.data()?['status'] as String?;
     final next = switch (current) {
-      'searching_staff' => 'on_the_way',
+      'searching_staff' || 'assigned' => 'on_the_way',
       'on_the_way' => 'completed',
       _ => current,
     };

@@ -264,23 +264,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pengantaran Obat • Ibu Martha Bili'), findsOneWidget);
 
+    // Tap checkmark to change status from Mencari Pengantar RS -> Kurir Ditugaskan
+    await tester.tap(find.byTooltip('Terima Tugas (Kurir Ditugaskan)').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Kurir Ditugaskan'), findsOneWidget);
+
     await tester.tap(find.text('Pengantaran Obat • Ibu Martha Bili'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('Konfirmasi Terima Tunai (COD)'),
-      200,
-    );
+    // Single sequential bottom button: Dalam Perjalanan -> COD -> Pesanan Selesai
+    await tester.scrollUntilVisible(find.text('Dalam Perjalanan'), 200);
+    expect(find.text('Konfirmasi Terima Tunai (COD)'), findsNothing);
+    await tester.tap(find.text('Dalam Perjalanan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Konfirmasi Terima Tunai (COD)'), findsOneWidget);
     await tester.tap(find.text('Konfirmasi Terima Tunai (COD)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sudah Diterima'));
     await tester.pumpAndSettle();
-    expect(find.text('Konfirmasi Terima Tunai (COD)'), findsNothing);
 
-    await tester.scrollUntilVisible(find.text('Dalam Perjalanan'), 200);
-    await tester.tap(find.text('Dalam Perjalanan'));
+    expect(find.text('Pesanan Selesai'), findsOneWidget);
+    await tester.tap(find.text('Pesanan Selesai'));
     await tester.pumpAndSettle();
-    expect(find.text('Obat Diterima (Selesai)'), findsOneWidget);
+    expect(find.text('Pesanan Selesai'), findsNothing);
+    expect(find.text('Obat Diterima'), findsOneWidget);
   });
 
   testWidgets(

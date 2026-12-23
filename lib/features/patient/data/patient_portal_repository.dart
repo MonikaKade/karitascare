@@ -654,12 +654,10 @@ class PatientPortalRepository {
     ];
 
     final String initialStatus;
-    if (isPharmacy) {
-      initialStatus = 'pending_verification';
-    } else if (package.needsDocument || prescriptionUrl != null) {
-      initialStatus = 'pending_verification';
-    } else if (paymentMethod == 'qris') {
+    if (paymentMethod == 'qris') {
       initialStatus = 'waiting_payment';
+    } else if (isPharmacy) {
+      initialStatus = 'ready_to_pack';
     } else {
       initialStatus = 'searching_staff';
     }

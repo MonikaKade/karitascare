@@ -161,7 +161,12 @@ service cloud.firestore {
         && data.package_id is string
         && data.is_prescription_verified == false
         && data.is_exported_to_simrs == false
-        && data.status in ['pending_verification', 'waiting_payment', 'searching_staff'];
+        && data.status in [
+          'pending_verification',
+          'waiting_payment',
+          'ready_to_pack',
+          'searching_staff'
+        ];
     }
 
     function packageData(packageId) {
@@ -679,7 +684,11 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.category_id == 'farmasi'
             && getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.payment_summary.status != 'paid'
             && (
-              getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.status == 'pending_verification'
+              getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.status in [
+                'pending_verification',
+                'waiting_payment',
+                'ready_to_pack'
+              ]
               || (
                 exists(/databases/$(database)/documents/bookings/$(bookingId))
                 && bookingData(bookingId).status == 'pending_patient_approval'

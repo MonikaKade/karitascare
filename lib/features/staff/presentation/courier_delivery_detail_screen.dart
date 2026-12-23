@@ -34,10 +34,24 @@ class CourierDeliveryDetailScreen extends StatelessWidget {
             order.paymentMethod == PaymentMethod.cod &&
             order.paymentStatus != PaymentStatus.paid;
 
-        final nextLabel = switch (order.status) {
-          PharmacyOrderStatus.searchingCourier => 'Dalam Perjalanan',
-          PharmacyOrderStatus.onDelivery => 'Obat Diterima (Selesai)',
-          _ => null,
+        final (actionLabel, onAction) = switch (order.status) {
+          PharmacyOrderStatus.searchingCourier => (
+            'Terima Tugas (Kurir Ditugaskan)',
+            () => pharmacistController.acceptCourierAssignment(order.bookingId),
+          ),
+          PharmacyOrderStatus.assigned => (
+            'Dalam Perjalanan',
+            () => pharmacistController.advanceCourierStatus(order.bookingId),
+          ),
+          PharmacyOrderStatus.onDelivery when needsCod => (
+            'Konfirmasi Terima Tunai (COD)',
+            () => _confirmCod(context, order),
+          ),
+          PharmacyOrderStatus.onDelivery => (
+            'Pesanan Selesai',
+            () => pharmacistController.advanceCourierStatus(order.bookingId),
+          ),
+          _ => (null, null),
         };
 
         return Scaffold(
@@ -152,20 +166,10 @@ class CourierDeliveryDetailScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              if (needsCod) ...[
-                OutlinedButton.icon(
-                  onPressed: () => _confirmCod(context, order),
-                  icon: const Icon(Icons.payments_outlined),
-                  label: const Text('Konfirmasi Terima Tunai (COD)'),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              if (nextLabel != null)
+              if (actionLabel != null && onAction != null)
                 ElevatedButton(
-                  onPressed: () =>
-                      pharmacistController.advanceCourierStatus(order.bookingId),
-                  child: Text(nextLabel),
+                  onPressed: onAction,
+                  child: Text(actionLabel),
                 ),
             ],
           ),

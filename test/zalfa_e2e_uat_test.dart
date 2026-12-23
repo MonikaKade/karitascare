@@ -140,11 +140,17 @@ void main() {
       await tester.tap(find.text('Pengantaran Obat • Bapak Daniel Ngongo'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Dalam Perjalanan'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Terima Tugas (Kurir Ditugaskan)'),
+        200,
+      );
+      await tester.tap(find.text('Terima Tugas (Kurir Ditugaskan)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Dalam Perjalanan'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Obat Diterima (Selesai)'));
+      await tester.tap(find.text('Pesanan Selesai'));
       await tester.pumpAndSettle();
+      expect(find.text('Pesanan Selesai'), findsNothing);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
